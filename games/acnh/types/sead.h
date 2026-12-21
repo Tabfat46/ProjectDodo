@@ -9,8 +9,8 @@
 namespace sead {
 
 struct ListNode {
-    ListNode* prev;
-    ListNode* next;
+    nx::GuestPointer<ListNode> prev;
+    nx::GuestPointer<ListNode> next;
 };
 
 // A list whose items each hold their ListNode `offset` bytes in
@@ -48,24 +48,24 @@ struct OffsetList {
 static_assert(sizeof(OffsetList) == 0x18);
 
 struct Delegate {
-    const uint64_t* vtable;  // [0] invoke(this, ...)
-    void* object;
+    nx::GuestPointer<const uint64_t> vtable;  // [0] invoke(this, ...)
+    nx::GuestPointer<void> object;
     uint64_t method;
     uint64_t method_adj;
 };
 static_assert(sizeof(Delegate) == 0x20);
 
 struct SafeString {
-    const void* vtable;
-    const char* string_top;
+    nx::GuestPointer<const void> vtable;
+    nx::GuestPointer<const char> string_top;
 };
 static_assert(sizeof(SafeString) == 0x10);
 
 // A string in a buffer of its own (sead::FixedSafeStringBase)
 template <typename Char, int N>
 struct FixedSafeString {
-    const void* vtable;
-    Char* string_top;  // buffer
+    nx::GuestPointer<const void> vtable;
+    nx::GuestPointer<Char> string_top;  // buffer
     int32_t capacity;  // N
     Char buffer[N];
 };
@@ -73,8 +73,8 @@ static_assert(sizeof(FixedSafeString<char, 128>) == 0x98);  // buffer at 0x14
 
 // A wide string in a buffer elsewhere (sead::BufferedSafeStringBase<char16_t>)
 struct WBufferedSafeString {
-    const void* vtable;
-    char16_t* string_top;
+    nx::GuestPointer<const void> vtable;
+    nx::GuestPointer<char16_t> string_top;
     int32_t capacity;  // in characters, the terminator included
 };
 static_assert(offsetof(WBufferedSafeString, capacity) == 0x10);
@@ -82,8 +82,8 @@ static_assert(offsetof(WBufferedSafeString, capacity) == 0x10);
 struct Heap;
 
 struct IDisposer {
-    const void* vtable;
-    Heap* disposer_heap;
+    nx::GuestPointer<const void> vtable;
+    nx::GuestPointer<Heap> disposer_heap;
     ListNode list_node;
 };
 static_assert(sizeof(IDisposer) == 0x20);
@@ -91,9 +91,9 @@ static_assert(sizeof(IDisposer) == 0x20);
 struct Heap {
     IDisposer base;
     SafeString name;
-    void* start;
+    nx::GuestPointer<void> start;
     uint64_t size;
-    Heap* parent;
+    nx::GuestPointer<Heap> parent;
     OffsetList children;
     ListNode list_node;
 };
@@ -103,7 +103,7 @@ static_assert(offsetof(Heap, children) == 0x48);
 static_assert(offsetof(Heap, list_node) == 0x60);
 
 struct Projection {
-    const void* vtable;  // slot 11, doUpdateMatrix, makes `matrix` while dirty; slot 12 makes `device_matrix` from it
+    nx::GuestPointer<const void> vtable;  // slot 11, doUpdateMatrix, makes `matrix` while dirty; slot 12 makes `device_matrix` from it
     bool dirty;
     bool device_dirty;
     uint8_t _pad_a[0x2];
@@ -145,7 +145,7 @@ struct OrthoProjection {
 static_assert(offsetof(OrthoProjection, bounds) == 0xa0);
 
 struct LookAtCamera {
-    const void* vtable;
+    nx::GuestPointer<const void> vtable;
     float matrix[3][4];  // the view matrix doUpdateMatrix makes
     float pos[3];
     float at[3];
@@ -159,7 +159,7 @@ static_assert(offsetof(LookAtCamera, up) == 0x50);
 // The engine's thread, kept in a TLS slot, where it looks the current heap up (main+14505f8)
 struct Thread {
     uint8_t _unk_0[0xa8];
-    sead::Heap* current_heap;
+    nx::GuestPointer<sead::Heap> current_heap;
 };
 static_assert(offsetof(Thread, current_heap) == 0xa8);
 
