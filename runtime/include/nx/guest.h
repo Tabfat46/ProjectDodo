@@ -72,6 +72,14 @@ struct GuestPtr {
 };
 static_assert(sizeof(GuestPtr<void>) == sizeof(uint64_t));
 
+#if defined(__EMSCRIPTEN__)
+template <typename T>
+using GuestPointer = GuestPtr<T>;
+#else
+template <typename T>
+using GuestPointer = T*;
+#endif
+
 // What a vtable symbol (_ZTV...) starts with; an object's vtable pointer is the address right after it
 struct VtablePrefix {
     int64_t offset_to_top;
