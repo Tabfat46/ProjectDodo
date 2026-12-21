@@ -11,7 +11,7 @@ namespace acnh {
 
 // What a touch node runs on an event: vtable[4](delegate, the touch's position)
 struct TouchEvent {
-    nx::GuestPointer<const uint64_t* const> delegate;
+    nx::GuestPointer<nx::GuestPointer<const uint64_t>> delegate;
     uint8_t _unk_8[0x28];
 };
 static_assert(sizeof(TouchEvent) == 0x30);
