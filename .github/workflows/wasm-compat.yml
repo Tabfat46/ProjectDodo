@@ -68,3 +68,9 @@ jobs:
             em++ -std=c++20 -O2 -pthread -Iruntime/include -Iruntime/src \
               -c "runtime/src/$source.cpp" -o "/tmp/$source.o"
           done
+          for source in hle_fs hle_net hle_hostnet hle_jpeg; do
+            em++ -std=c++20 -O2 -pthread -Iruntime/include -Iruntime/src \
+              -c "runtime/src/$source.cpp" -o "/tmp/$source.o"
+          done
+          em++ -std=c++20 -O2 -pthread -DNX_NO_VPX -DNX_NO_VORBIS \
+            -Iruntime/include -Iruntime/src -c runtime/src/hle_movie.cpp -o /tmp/hle_movie.o
