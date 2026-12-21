@@ -41,7 +41,7 @@ std::string with_request_id(const std::string& json, uint32_t id) {
 }
 
 json::Json parse_json(const std::string& text) {
-    json::Parser parser{text};
+    json::Parser parser{text, 0, {}};
     json::Json root;
     if (!parser.value(root) || root.kind != json::Json::Object)
         throw std::runtime_error("invalid Vulkan host JSON reply: " + parser.error);
