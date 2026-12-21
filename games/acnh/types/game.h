@@ -11,19 +11,19 @@ namespace acnh {
 
 // What a touch node runs on an event: vtable[4](delegate, the touch's position)
 struct TouchEvent {
-    const uint64_t* const* delegate;
+    nx::GuestPointer<const uint64_t* const> delegate;
     uint8_t _unk_8[0x28];
 };
 static_assert(sizeof(TouchEvent) == 0x30);
 
 // A node of guiTouchManager's touch tree
 struct TouchNode {
-    TouchNode* parent;
-    TouchNode* first_child;
-    TouchNode* prev_sibling;
-    TouchNode* next_sibling;
-    nn::ui2d::Pane* pane;  // hit only while it is visible with some alpha, up through its parents
-    nn::ui2d::Pane* clip_pane;
+    nx::GuestPointer<TouchNode> parent;
+    nx::GuestPointer<TouchNode> first_child;
+    nx::GuestPointer<TouchNode> prev_sibling;
+    nx::GuestPointer<TouchNode> next_sibling;
+    nx::GuestPointer<nn::ui2d::Pane> pane;  // hit only while it is visible with some alpha, up through its parents
+    nx::GuestPointer<nn::ui2d::Pane> clip_pane;
     float rect[4];  // x0, y0, x1, y1 in screen pixels, from the pane
     float clip_rect[4];
 
@@ -84,8 +84,8 @@ struct TouchSlot {
     float start_pos[2];
     float end_pos[2];
     float delta[2];
-    TouchNode* grabbed;
-    TouchNode* hit;  // the node under it
+    nx::GuestPointer<TouchNode> grabbed;
+    nx::GuestPointer<TouchNode> hit;  // the node under it
 };
 static_assert(offsetof(TouchSlot, ended) == 0x7);
 static_assert(offsetof(TouchSlot, delta) == 0x28);
@@ -97,7 +97,7 @@ struct GuiTouchManager {
     bool disabled;  // update does nothing
     uint8_t _unk_2[0x2];
     int32_t slot_count;
-    TouchSlot* slots[16];  // slot_count of them; at most 16 are read
+    nx::GuestPointer<TouchSlot> slots[16];  // slot_count of them; at most 16 are read
     TouchNode roots[2];  // the tree's two layers; the hit test takes the second, the windows, while it has nodes
 };
 static_assert(offsetof(GuiTouchManager, slots) == 0x8);
@@ -106,7 +106,7 @@ static_assert(offsetof(GuiTouchManager, roots) == 0x88);
 // The editor's pen. The game has a touch reader for it (main+2fb0630, which keeps `rect`), shared with the bulletin
 // board's handwriting, but makes the buffer it reads into for the bulletin board only.
 struct CanvasCursor {
-    const uint64_t* vtable;
+    nx::GuestPointer<const uint64_t> vtable;
     uint8_t _unk_8[0x14];
     float pos[2];  // in the canvas, 0 to 1, y up
     uint8_t _unk_24[0x18];
@@ -121,22 +121,22 @@ static_assert(offsetof(CanvasCursor, zoom) == 0x4c);
 static_assert(offsetof(CanvasCursor, centre) == 0x54);
 
 struct DesignTool {
-    const uint64_t* vtable;  // [12]: whether the pen moves with it
+    nx::GuestPointer<const uint64_t> vtable;  // [12]: whether the pen moves with it
 };
 
 struct DesignEdit {
     uint8_t _unk_0[0x8f8];
     uint32_t tool;
-    DesignTool* tools[19];
+    nx::GuestPointer<DesignTool> tools[19];
 };
 static_assert(offsetof(DesignEdit, tools) == 0x900);
 
 struct MyDesignEditCanvasCtrl {
-    const uint64_t* vtable;
+    nx::GuestPointer<const uint64_t> vtable;
     uint8_t _unk_8[0x268];
-    CanvasCursor* cursor;
+    nx::GuestPointer<CanvasCursor> cursor;
     uint8_t _unk_278[0x10];
-    DesignEdit* edit;
+    nx::GuestPointer<DesignEdit> edit;
     uint8_t _unk_290[0x5e];
     bool active;
     uint8_t _unk_2ef[0x101];
@@ -149,11 +149,11 @@ static_assert(offsetof(MyDesignEditCanvasCtrl, draw) == 0x3f0);
 
 // A page of the game's UI: what its buttons run
 struct ViewPage {
-    const uint64_t* vtable;
+    nx::GuestPointer<const uint64_t> vtable;
     uint8_t _unk_8[0x460];
     int32_t delegates_per_event;
     int32_t event_count;
-    sead::Delegate* delegates;  // delegates_per_event for each event
+    nx::GuestPointer<sead::Delegate> delegates;  // delegates_per_event for each event
 };
 static_assert(offsetof(ViewPage, delegates_per_event) == 0x468);
 static_assert(offsetof(ViewPage, delegates) == 0x470);
@@ -161,7 +161,7 @@ static_assert(offsetof(ViewPage, delegates) == 0x470);
 // The physics singleton (game.cpp)
 struct Phive {
     uint8_t _unk_0[0x8];
-    void* system;  // null until it is built
+    nx::GuestPointer<void> system;  // null until it is built
 };
 
 // What the engine's clear on bind keeps (diag.cpp)
@@ -176,7 +176,7 @@ struct ClearTarget {
     uint8_t _unk_0[0x368];
     uint32_t buffer_count;
     uint32_t _pad_36c;
-    ClearBuffer* buffers;
+    nx::GuestPointer<ClearBuffer> buffers;
     uint8_t _unk_378[0x62];
     uint16_t base_index;
     uint8_t _unk_3dc[0x1ec];
@@ -206,7 +206,7 @@ static_assert(offsetof(PlayReportThread, flags) == 0x120);
 // Owns the play report thread (sInstance at main+5a05628)
 struct PlayReportMgr {
     uint8_t _unk_0[8];
-    PlayReportThread* thread;
+    nx::GuestPointer<PlayReportThread> thread;
     uint8_t _unk_10[8];
     int64_t wait_from;  // system tick the last wait for the thread started (main+3e26e50)
     uint8_t _unk_20[0x90];
@@ -261,7 +261,7 @@ static_assert(offsetof(SoftwareKeyboardData, text) == 0x940);
 
 struct SoftwareKeyboardMgr {
     uint8_t _unk_0[0x28];
-    SoftwareKeyboardData* data;
+    nx::GuestPointer<SoftwareKeyboardData> data;
 };
 static_assert(offsetof(SoftwareKeyboardMgr, data) == 0x28);
 
@@ -288,9 +288,9 @@ static_assert(offsetof(NetSession, player_count) == 0x476);
 
 // [main+527d558]
 struct NetSingleton {
-    NetSession* session;
+    nx::GuestPointer<NetSession> session;
     uint8_t _unk_8[8];
-    NetSessionManager* manager;
+    nx::GuestPointer<NetSessionManager> manager;
     uint8_t _unk_18[0x68];
     uint32_t online;  // & ~1 is 2 while connected (main+f6eca4)
 };
