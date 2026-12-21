@@ -67,6 +67,9 @@ using Fn = void (*)(CPU&);
 bool wasm_guest_read(uint64_t address, void* destination, size_t size);
 bool wasm_guest_write(uint64_t address, const void* source, size_t size);
 void* wasm_guest_pointer(uint64_t address, size_t size);
+void* wasm_guest_write_pointer(uint64_t address, size_t size);
+bool wasm_guest_range_dirty(uint64_t address, size_t size);
+void wasm_guest_clear_dirty(uint64_t address, size_t size);
 #endif
 void call(CPU& c, uint64_t target);  // indirect call / tail call through the function table
 [[noreturn]] void unimpl(CPU& c, uint64_t pc, const char* what);
@@ -158,7 +161,7 @@ NX_INLINE T ld(uint64_t a) {
 template <typename T>
 NX_INLINE void st(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    if (void* p = wasm_guest_pointer(a, sizeof(T))) std::memcpy(p, &v, sizeof(T));
+    if (void* p = wasm_guest_write_pointer(a, sizeof(T))) std::memcpy(p, &v, sizeof(T));
     else if (!wasm_guest_write(a, &v, sizeof(T))) __builtin_trap();  // only cross-page accesses take the slow path
 #else
     std::memcpy(reinterpret_cast<void*>(a), &v, sizeof(T));
@@ -179,7 +182,7 @@ NX_INLINE T ld_acq(uint64_t a) {
 template <typename T>
 NX_INLINE void st_rel(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T)));
+    auto* p = static_cast<T*>(wasm_guest_write_pointer(a, sizeof(T)));
     if (!p) __builtin_trap();
     __atomic_store_n(p, v, __ATOMIC_RELEASE);
 #else
@@ -191,7 +194,7 @@ NX_INLINE void st_rel(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_fetch_add(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    auto* p = static_cast<T*>(wasm_guest_write_pointer(a, sizeof(T))); if (!p) __builtin_trap();
     return __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_fetch_add(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
@@ -237,7 +240,7 @@ template <typename T>
 NX_INLINE bool atomic_compare_exchange(uint64_t a, T& expected, T desired) {
 #if defined(__EMSCRIPTEN__)
     if constexpr (sizeof(T) <= 8) {
-        auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T)));
+        auto* p = static_cast<T*>(wasm_guest_write_pointer(a, sizeof(T)));
         if (!p) __builtin_trap();
         return __atomic_compare_exchange_n(p, &expected, desired, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     } else {
@@ -268,7 +271,7 @@ NX_INLINE uint32_t stxr(CPU& c, uint64_t a, T v) {
     c.excl_addr = ~0ull;
     T expected = static_cast<T>(c.excl_val);
 #if defined(__EMSCRIPTEN__)
-    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T)));
+    auto* p = static_cast<T*>(wasm_guest_write_pointer(a, sizeof(T)));
     if (!p) __builtin_trap();
     return __atomic_compare_exchange_n(p, &expected, v, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) ? 0 : 1;
 #else
@@ -334,7 +337,7 @@ NX_INLINE T amo_minmax(T* p, T v) {
 template <typename T, bool Signed, bool Max>
 NX_INLINE T amo_minmax_addr(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T)));
+    auto* p = static_cast<T*>(wasm_guest_write_pointer(a, sizeof(T)));
     if (!p) __builtin_trap();
     return amo_minmax<T, Signed, Max>(p, v);
 #else
