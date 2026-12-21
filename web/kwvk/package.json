@@ -1,0 +1,11 @@
+{
+  "name": "projectdodo-webgpu-vulkan-host",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild index.ts --bundle --format=esm --target=es2022 --outfile=dist/kwvk.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}
