@@ -15,6 +15,7 @@ GuestMemory::Leaf::Leaf() {
     for (auto& page : pages) {
         page.data.store(nullptr, std::memory_order_relaxed);
         page.block_base.store(nullptr, std::memory_order_relaxed);
+        page.dirty.store(false, std::memory_order_relaxed);
     }
 }
 
@@ -127,6 +128,7 @@ bool GuestMemory::commit(uint64_t address, size_t length) {
                 Leaf* leaf = leaf_for(index);
                 auto& entry = leaf->pages[static_cast<size_t>(index % kLeafPages)];
                 entry.block_base.store(base, std::memory_order_relaxed);
+                entry.dirty.store(false, std::memory_order_relaxed);
                 entry.data.store(base + static_cast<size_t>(page * kPageSize), std::memory_order_release);
             }
         }
@@ -194,6 +196,7 @@ bool GuestMemory::write(uint64_t address, const void* source, size_t length) {
         std::byte* page = page_for(index);
         if (!page) return false;
         std::memcpy(page + in_page, in, count);
+        if (Leaf* leaf = leaf_for(index)) leaf->pages[static_cast<size_t>(index % kLeafPages)].dirty.store(true, std::memory_order_relaxed);
         address += count;
         in += count;
         length -= count;
@@ -217,6 +220,42 @@ void* GuestMemory::pointer(uint64_t address, size_t length) {
     return first_page + size_t(offset % kPageSize);
 }
 
+void* GuestMemory::write_pointer(uint64_t address, size_t length) {
+    void* result = pointer(address, length);
+    if (!result) return nullptr;
+    const uint64_t first = (address - base_) / kPageSize;
+    const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
+    for (uint64_t index = first; index <= last; ++index) {
+        Leaf* leaf = leaf_for(index);
+        if (leaf) leaf->pages[static_cast<size_t>(index % kLeafPages)].dirty.store(true, std::memory_order_relaxed);
+    }
+    return result;
+}
+
+bool GuestMemory::range_dirty(uint64_t address, size_t length) const {
+    if (!length || !contains(address, length)) return false;
+    const uint64_t first = (address - base_) / kPageSize;
+    const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
+    for (uint64_t index = first; index <= last; ++index) {
+        Leaf* leaf = leaf_for(index);
+        if (!leaf) return false;
+        const auto& entry = leaf->pages[static_cast<size_t>(index % kLeafPages)];
+        if (!entry.data.load(std::memory_order_acquire)) return false;
+        if (entry.dirty.load(std::memory_order_relaxed)) return true;
+    }
+    return false;
+}
+
+void GuestMemory::clear_dirty(uint64_t address, size_t length) {
+    if (!length || !contains(address, length)) return;
+    const uint64_t first = (address - base_) / kPageSize;
+    const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
+    for (uint64_t index = first; index <= last; ++index) {
+        Leaf* leaf = leaf_for(index);
+        if (leaf) leaf->pages[static_cast<size_t>(index % kLeafPages)].dirty.store(false, std::memory_order_relaxed);
+    }
+}
+
 bool GuestMemory::zero(uint64_t address, size_t length) {
     if (!contains(address, length)) return false;
     if (!length) return true;
@@ -232,6 +271,7 @@ bool GuestMemory::zero(uint64_t address, size_t length) {
         std::byte* page = page_for(index);
         if (!page) return false;
         std::memset(page + in_page, 0, count);
+        if (Leaf* leaf = leaf_for(index)) leaf->pages[static_cast<size_t>(index % kLeafPages)].dirty.store(true, std::memory_order_relaxed);
         address += count;
         length -= count;
     }
@@ -271,6 +311,18 @@ void* guest_memory_pointer(uint64_t address, size_t size) {
     return g_guest_memory ? g_guest_memory->pointer(address, size) : nullptr;
 }
 
+void* guest_memory_write_pointer(uint64_t address, size_t size) {
+    return g_guest_memory ? g_guest_memory->write_pointer(address, size) : nullptr;
+}
+
+bool guest_memory_range_dirty(uint64_t address, size_t size) {
+    return g_guest_memory && g_guest_memory->range_dirty(address, size);
+}
+
+void clear_guest_memory_dirty(uint64_t address, size_t size) {
+    if (g_guest_memory) g_guest_memory->clear_dirty(address, size);
+}
+
 }  // namespace nx::wasm
 
 
@@ -286,6 +338,18 @@ bool wasm_guest_write(uint64_t address, const void* source, size_t size) {
 
 void* wasm_guest_pointer(uint64_t address, size_t size) {
     return wasm::guest_memory_pointer(address, size);
+}
+
+void* wasm_guest_write_pointer(uint64_t address, size_t size) {
+    return wasm::guest_memory_write_pointer(address, size);
+}
+
+bool wasm_guest_range_dirty(uint64_t address, size_t size) {
+    return wasm::guest_memory_range_dirty(address, size);
+}
+
+void wasm_guest_clear_dirty(uint64_t address, size_t size) {
+    wasm::clear_guest_memory_dirty(address, size);
 }
 
 }  // namespace nx
