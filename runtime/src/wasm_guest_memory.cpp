@@ -3,12 +3,21 @@
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#include <map>
 #include <new>
 
 namespace nx::wasm {
 
 namespace {
 std::unique_ptr<GuestMemory> g_guest_memory;
+struct AddressArena {
+    uint64_t base = 0;
+    uint64_t size = 0;
+    std::mutex mutex;
+    std::map<uint64_t, uint64_t> free_ranges;
+    std::map<uint64_t, uint64_t> allocations;
+};
+std::unique_ptr<AddressArena> g_address_arena;
 }
 
 GuestMemory::Leaf::Leaf() {
@@ -284,6 +293,7 @@ uint64_t GuestMemory::resident_bytes() const {
 
 bool initialize_guest_memory(uint64_t base, uint64_t size, uint64_t resident_limit) {
     try {
+        g_address_arena.reset();
         g_guest_memory = std::make_unique<GuestMemory>(base, size, resident_limit);
         return true;
     } catch (...) {
@@ -297,6 +307,90 @@ bool commit_guest_memory(uint64_t address, size_t size) {
 
 void decommit_guest_memory(uint64_t address, size_t size) {
     if (g_guest_memory) g_guest_memory->decommit(address, size);
+}
+
+bool zero_guest_memory(uint64_t address, size_t size) {
+    return g_guest_memory && g_guest_memory->zero(address, size);
+}
+
+bool initialize_guest_memory_arena(uint64_t base, uint64_t size) {
+    if (!g_guest_memory || !size || (base % GuestMemory::kPageSize) || (size % GuestMemory::kPageSize) ||
+        !g_guest_memory->contains(base, static_cast<size_t>(size))) return false;
+    try {
+        auto arena = std::make_unique<AddressArena>();
+        arena->base = base;
+        arena->size = size;
+        arena->free_ranges.emplace(base, size);
+        g_address_arena = std::move(arena);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool allocate_guest_memory_address(uint64_t size, uint64_t alignment, uint64_t& address) {
+    if (!g_guest_memory || !g_address_arena || !size) return false;
+    const uint64_t page = GuestMemory::kPageSize;
+    alignment = std::max(alignment, page);
+    if ((alignment & (alignment - 1)) != 0 || size > std::numeric_limits<size_t>::max()) return false;
+    if (size > std::numeric_limits<uint64_t>::max() - (page - 1)) return false;
+    const uint64_t rounded = (size + page - 1) & ~(page - 1);
+    std::lock_guard lock(g_address_arena->mutex);
+    for (auto it = g_address_arena->free_ranges.begin(); it != g_address_arena->free_ranges.end(); ++it) {
+        const uint64_t start = it->first, length = it->second;
+        if (start > std::numeric_limits<uint64_t>::max() - (alignment - 1)) continue;
+        const uint64_t aligned = (start + alignment - 1) & ~(alignment - 1);
+        if (aligned < start || aligned - start > length || rounded > length - (aligned - start)) continue;
+        if (!g_guest_memory->commit(aligned, static_cast<size_t>(rounded)) ||
+            !g_guest_memory->zero(aligned, static_cast<size_t>(rounded))) return false;
+
+        const uint64_t end = aligned + rounded;
+        const uint64_t old_end = start + length;
+        try {
+            if (aligned > start) g_address_arena->free_ranges.emplace(start, aligned - start);
+            if (end < old_end) g_address_arena->free_ranges.emplace(end, old_end - end);
+            g_address_arena->allocations.emplace(aligned, rounded);
+        } catch (...) {
+            if (aligned > start) g_address_arena->free_ranges.erase(start);
+            if (end < old_end) g_address_arena->free_ranges.erase(end);
+            g_address_arena->allocations.erase(aligned);
+            return false;
+        }
+        g_address_arena->free_ranges.erase(it);
+        address = aligned;
+        return true;
+    }
+    return false;
+}
+
+bool release_guest_memory_address(uint64_t address) {
+    if (!g_address_arena) return false;
+    std::lock_guard lock(g_address_arena->mutex);
+    auto allocation = g_address_arena->allocations.find(address);
+    if (allocation == g_address_arena->allocations.end()) return false;
+    uint64_t start = allocation->first, length = allocation->second;
+    auto next = g_address_arena->free_ranges.lower_bound(start);
+    if (next != g_address_arena->free_ranges.begin()) {
+        auto previous = std::prev(next);
+        if (previous->first + previous->second == start) {
+            start = previous->first;
+            length += previous->second;
+            g_address_arena->free_ranges.erase(previous);
+        }
+    }
+    next = g_address_arena->free_ranges.lower_bound(start);
+    if (next != g_address_arena->free_ranges.end() && start + length == next->first) {
+        length += next->second;
+        g_address_arena->free_ranges.erase(next);
+    }
+    try {
+        g_address_arena->free_ranges.emplace(start, length);
+    } catch (...) {
+        return false;
+    }
+    g_address_arena->allocations.erase(allocation);
+    // Backing pages remain committed and are zeroed on the next allocation, avoiding unsafe concurrent frees.
+    return true;
 }
 
 bool read_guest_memory(uint64_t address, void* destination, size_t size) {
