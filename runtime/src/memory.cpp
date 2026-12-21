@@ -7,6 +7,10 @@
 
 #include "platform.h"
 
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
+
 namespace nx {
 
 namespace {
@@ -24,6 +28,12 @@ void reserve(uint64_t addr, uint64_t size, const char* what) {
 }  // namespace
 
 void memory_init() {
+#if defined(__EMSCRIPTEN__)
+    // WASM cannot reserve the Switch's 39-bit guest address range at fixed host addresses.
+    // Keep guest addresses as 64-bit tokens and back committed pages in WebAssembly linear memory.
+    if (!wasm::initialize_guest_memory(kAddressSpaceBase, kAddressSpaceSize, 3ull << 30))
+        fatal("cannot initialize WebAssembly guest memory");
+#else
     reserve(kModuleBase, 0x20000000, "modules");
     reserve(kHeapBase, kHeapMax, "heap");
     reserve(kAliasBase, kAliasSize, "alias");
@@ -31,25 +41,34 @@ void memory_init() {
     reserve(kKernelBase, kKernelSize, "kernel");
     // The thunk range only names HLE functions: calls to it are dispatched by address (loader.cpp) and nothing is ever
     // mapped, read or run there, so a host mapping already in it is harmless. On a POCO F6 (Android 15, Adreno 735,
-    // Xiaomi 24069PC21G) something sat at 0x6F00000000 and this was fatal: the app closed as soon as the game started.
+    // Xiaomi 24069PC21G) something sat at 0x6F00000000 and this was fatal: memory_init() ended the game as soon as it started.
     if (!plat::reserve(kThunkBase, kThunkSize))
         log("memory: thunk range %llx (+%llx) already in use on this device: not reserved (only an address range for "
             "HLE calls, never mapped)", (unsigned long long)kThunkBase, (unsigned long long)kThunkSize);
+#endif
     // Only the alias and stack regions are free for the guest to pick addresses in (nn::os maps shared memory,
     // transfer memory and thread stacks at random free addresses); everything else is reported inaccessible.
     uint64_t end = kAddressSpaceBase + kAddressSpaceSize;
     vm_set(kAddressSpaceBase, kAliasBase - kAddressSpaceBase, kMemInaccessible, 0);
-    if (kAliasBase + kAliasSize < kStackBase)  // Android: the alias sits below the modules (runtime.h)
+    if (kAliasBase + kAliasSize < kStackBase)
         vm_set(kAliasBase + kAliasSize, kStackBase - (kAliasBase + kAliasSize), kMemInaccessible, 0);
     vm_set(kStackBase + kStackSize, end - (kStackBase + kStackSize), kMemInaccessible, 0);
 }
 
 bool commit(uint64_t addr, uint64_t size) {
+#if defined(__EMSCRIPTEN__)
+    return wasm::commit_guest_memory(addr, static_cast<size_t>(size));
+#else
     return plat::commit(addr, size);
+#endif
 }
 
 void decommit(uint64_t addr, uint64_t size) {
+#if defined(__EMSCRIPTEN__)
+    wasm::decommit_guest_memory(addr, static_cast<size_t>(size));
+#else
     plat::decommit(addr, size);
+#endif
 }
 
 uint64_t kernel_alloc(uint64_t size, uint64_t align) {
