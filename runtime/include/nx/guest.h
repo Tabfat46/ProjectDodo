@@ -33,7 +33,9 @@ T* as(uint64_t address) {
 // A byte span in guest memory, including ranges whose length is known only by the caller.
 inline void* as_bytes(uint64_t address, size_t size) {
 #if defined(__EMSCRIPTEN__)
-    return wasm_guest_pointer(address, size);
+    void* pointer = wasm_guest_pointer(address, size);
+    if (!pointer) __builtin_trap();
+    return pointer;
 #else
     (void)size;
     return reinterpret_cast<void*>(address);
