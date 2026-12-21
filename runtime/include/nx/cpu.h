@@ -266,9 +266,9 @@ NX_INLINE uint32_t stxr(CPU& c, uint64_t a, T v) {
     c.excl_addr = ~0ull;
     T expected = static_cast<T>(c.excl_val);
 #if defined(__EMSCRIPTEN__)
-    if (ld<T>(a) != expected) return 1;
-    st<T>(a, v);
-    return 0;
+    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T)));
+    if (!p) __builtin_trap();
+    return __atomic_compare_exchange_n(p, &expected, v, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) ? 0 : 1;
 #else
     return __atomic_compare_exchange_n(reinterpret_cast<T*>(a), &expected, v, false, __ATOMIC_SEQ_CST,
                                        __ATOMIC_SEQ_CST) ? 0 : 1;
