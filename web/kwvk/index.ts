@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Browser WebGPU host for the Vulkan-over-WebGPU protocol.
 import { VkRenderer, vkDeviceDescriptor } from "./vk-host.ts";
+import { loadNagaShaderTranslator } from "./shader-translator.ts";
 
-export async function createVkWebGpu(canvas: HTMLCanvasElement, shaders: any, log = console.error) {
+export async function createVkWebGpu(canvas: HTMLCanvasElement, shaders?: any, log = console.error) {
+    const shaderTranslator = shaders ?? await loadNagaShaderTranslator();
     if (!("gpu" in navigator)) throw new Error("WebGPU is unavailable in this browser");
     const adapter = await (navigator as any).gpu.requestAdapter({ powerPreference: "high-performance" });
     if (!adapter) throw new Error("No WebGPU adapter is available");
@@ -14,7 +16,7 @@ export async function createVkWebGpu(canvas: HTMLCanvasElement, shaders: any, lo
     renderer = new VkRenderer({
         device,
         adapter,
-        shaders,
+        shaders: shaderTranslator,
         log,
         external: false,
         onPresent(info) {
