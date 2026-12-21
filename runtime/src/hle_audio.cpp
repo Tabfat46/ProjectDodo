@@ -26,6 +26,10 @@
 #include "platform.h"
 #include "types/audio.h"
 
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
+
 namespace nx {
 
 namespace {
@@ -227,10 +231,10 @@ void SetAudioOutVolume(CPU& c) { g_out_volume = std::clamp(c.v[0].f32[0], 0.0f, 
 void GetAudioOutBufferDataSize(CPU& c) { c.x[0] = as<AudioOutBuffer>(c.x[0])->size; }
 
 void SetAudioOutBufferInfo(CPU& c) {  // (AudioOutBuffer*, void* data, size_t capacity, size_t size)
-    *as<AudioOutBuffer>(c.x[0]) = {as<const int16_t>(c.x[1]), c.x[2], c.x[3]};
+    *as<AudioOutBuffer>(c.x[0]) = {c.x[1], c.x[2], c.x[3]};
 }
 
-void GetAudioOutBufferDataPointer(CPU& c) { c.x[0] = uint64_t(as<AudioOutBuffer>(c.x[0])->data); }
+void GetAudioOutBufferDataPointer(CPU& c) { c.x[0] = as<AudioOutBuffer>(c.x[0])->data.address; }
 
 void AppendAudioOutBuffer(CPU& c) {  // (AudioOut*, AudioOutBuffer*)
     static uint64_t appended = 0;
@@ -722,19 +726,29 @@ void AcquireAudioDeviceNotificationForOutput(CPU& c) {  // (os::SystemEvent*): a
     c.x[0] = 0;
 }
 
+void write_output_name(uint64_t address) {
+#if defined(__EMSCRIPTEN__)
+    std::array<char, 256> name{};
+    std::memcpy(name.data(), kOutputName, std::strlen(kOutputName));
+    if (!wasm::write_guest_memory(address, name.data(), name.size()))
+        fatal("audio output name destination is not committed guest memory");
+#else
+    std::memset(reinterpret_cast<void*>(address), 0, 256);
+    std::strcpy(reinterpret_cast<char*>(address), kOutputName);
+#endif
+}
+
 void ListAudioOutputDeviceName(CPU& c) {  // int (AudioDeviceName* names, int count): 256 chars each
     if (int(c.x[1]) < 1) {
         c.x[0] = 0;
         return;
     }
-    std::memset(reinterpret_cast<void*>(c.x[0]), 0, 256);
-    std::strcpy(reinterpret_cast<char*>(c.x[0]), kOutputName);
+    write_output_name(c.x[0]);
     c.x[0] = 1;
 }
 
 void GetActiveAudioOutputDeviceName(CPU& c) {  // (AudioDeviceName*)
-    std::memset(reinterpret_cast<void*>(c.x[0]), 0, 256);
-    std::strcpy(reinterpret_cast<char*>(c.x[0]), kOutputName);
+    write_output_name(c.x[0]);
     c.x[0] = 0;
 }
 
