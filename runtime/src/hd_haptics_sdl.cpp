@@ -11,7 +11,7 @@
 #include "config.h"
 #include "platform.h"
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(NX_WEB)
 #include <SDL3/SDL.h>
 #endif
 
@@ -55,7 +55,7 @@ void set_vibration(uint32_t device, const Vibration& v) {
     if (device == 1 || device >= 2) g_synth.set(1, v, kHoldMs, o.strength);
 }
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(NX_WEB)
 
 namespace {
 // Main thread only.
