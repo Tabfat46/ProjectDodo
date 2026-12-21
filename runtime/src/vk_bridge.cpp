@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <limits>
 #include <atomic>
 #include <chrono>
 #include <string>
@@ -587,7 +588,7 @@ void w_vkCreateShaderModule(CPU& c) {
     }
     const auto* code = static_cast<const uint32_t*>(wasm::guest_memory_pointer(guest.pCode, static_cast<size_t>(guest.codeSize)));
     if (!code) {
-        c.x[0] = ret_u64(VK_ERROR_INVALID_SHADER_NV);
+        c.x[0] = ret_u64(VK_ERROR_INITIALIZATION_FAILED);
         return;
     }
     VkShaderModuleCreateInfo host{};
