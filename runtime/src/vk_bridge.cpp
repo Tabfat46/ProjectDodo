@@ -484,6 +484,192 @@ void w_vkGetPhysicalDeviceSurfacePresentModesKHR(CPU& c) {  // (physical, surfac
         arg<VkPhysicalDevice>(c.x[0]), host_surface(c.x[1]), arg<uint32_t*>(c.x[2]), arg<VkPresentModeKHR*>(c.x[3])));
 }
 
+void w_vkCreateImage(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    GuestVkImageCreateInfo guest{};
+    if (!wasm::read_guest_memory(c.x[1], &guest, sizeof(guest))) fatal("VkImageCreateInfo is not committed guest memory");
+    VkImageCreateInfo host{};
+    host.sType = guest.sType;
+    host.pNext = nullptr;
+    host.flags = guest.flags;
+    host.imageType = guest.imageType;
+    host.format = guest.format;
+    host.extent = guest.extent;
+    host.mipLevels = guest.mipLevels;
+    host.arrayLayers = guest.arrayLayers;
+    host.samples = guest.samples;
+    host.tiling = guest.tiling;
+    host.usage = guest.usage;
+    host.sharingMode = guest.sharingMode;
+    host.queueFamilyIndexCount = guest.queueFamilyIndexCount;
+    if (guest.queueFamilyIndexCount) {
+        host.pQueueFamilyIndices = static_cast<const uint32_t*>(wasm::guest_memory_pointer(
+            guest.pQueueFamilyIndices, size_t(guest.queueFamilyIndexCount) * sizeof(uint32_t)));
+        if (!host.pQueueFamilyIndices) fatal("VkImageCreateInfo queue-family indices are not committed guest memory");
+    }
+    host.initialLayout = guest.initialLayout;
+    VkImage image = VK_NULL_HANDLE;
+    VkResult result = p_vkCreateImage(arg<VkDevice>(c.x[0]), &host, nullptr, &image);
+    if (result == VK_SUCCESS && !wasm::write_guest_memory(c.x[3], &image, sizeof(image)))
+        result = VK_ERROR_OUT_OF_HOST_MEMORY;
+    c.x[0] = ret_u64(result);
+#else
+    c.x[0] = ret_u64(p_vkCreateImage(arg<VkDevice>(c.x[0]), arg<const VkImageCreateInfo*>(c.x[1]),
+                                     nullptr, arg<VkImage*>(c.x[3])));
+#endif
+}
+
+void w_vkCreateImageView(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    GuestVkImageViewCreateInfo guest{};
+    if (!wasm::read_guest_memory(c.x[1], &guest, sizeof(guest))) fatal("VkImageViewCreateInfo is not committed guest memory");
+    VkImageViewCreateInfo host{};
+    host.sType = guest.sType;
+    host.pNext = nullptr;
+    host.flags = guest.flags;
+    host.image = guest.image;
+    host.viewType = guest.viewType;
+    host.format = guest.format;
+    host.components = guest.components;
+    host.subresourceRange = guest.subresourceRange;
+    VkImageView view = VK_NULL_HANDLE;
+    VkResult result = p_vkCreateImageView(arg<VkDevice>(c.x[0]), &host, nullptr, &view);
+    if (result == VK_SUCCESS && !wasm::write_guest_memory(c.x[3], &view, sizeof(view)))
+        result = VK_ERROR_OUT_OF_HOST_MEMORY;
+    c.x[0] = ret_u64(result);
+#else
+    c.x[0] = ret_u64(p_vkCreateImageView(arg<VkDevice>(c.x[0]), arg<const VkImageViewCreateInfo*>(c.x[1]),
+                                         nullptr, arg<VkImageView*>(c.x[3])));
+#endif
+}
+
+void w_vkCreateSampler(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    GuestVkSamplerCreateInfo guest{};
+    if (!wasm::read_guest_memory(c.x[1], &guest, sizeof(guest))) fatal("VkSamplerCreateInfo is not committed guest memory");
+    VkSamplerCreateInfo host{};
+    host.sType = guest.sType;
+    host.pNext = nullptr;
+    host.flags = guest.flags;
+    host.magFilter = guest.magFilter;
+    host.minFilter = guest.minFilter;
+    host.mipmapMode = guest.mipmapMode;
+    host.addressModeU = guest.addressModeU;
+    host.addressModeV = guest.addressModeV;
+    host.addressModeW = guest.addressModeW;
+    host.mipLodBias = guest.mipLodBias;
+    host.anisotropyEnable = guest.anisotropyEnable;
+    host.maxAnisotropy = guest.maxAnisotropy;
+    host.compareEnable = guest.compareEnable;
+    host.compareOp = guest.compareOp;
+    host.minLod = guest.minLod;
+    host.maxLod = guest.maxLod;
+    host.borderColor = guest.borderColor;
+    host.unnormalizedCoordinates = guest.unnormalizedCoordinates;
+    VkSampler sampler = VK_NULL_HANDLE;
+    VkResult result = p_vkCreateSampler(arg<VkDevice>(c.x[0]), &host, nullptr, &sampler);
+    if (result == VK_SUCCESS && !wasm::write_guest_memory(c.x[3], &sampler, sizeof(sampler)))
+        result = VK_ERROR_OUT_OF_HOST_MEMORY;
+    c.x[0] = ret_u64(result);
+#else
+    c.x[0] = ret_u64(p_vkCreateSampler(arg<VkDevice>(c.x[0]), arg<const VkSamplerCreateInfo*>(c.x[1]),
+                                       nullptr, arg<VkSampler*>(c.x[3])));
+#endif
+}
+
+void w_vkCreateShaderModule(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    GuestVkShaderModuleCreateInfo guest{};
+    if (!wasm::read_guest_memory(c.x[1], &guest, sizeof(guest))) fatal("VkShaderModuleCreateInfo is not committed guest memory");
+    if (guest.codeSize > std::numeric_limits<size_t>::max()) {
+        c.x[0] = ret_u64(VK_ERROR_OUT_OF_HOST_MEMORY);
+        return;
+    }
+    const auto* code = static_cast<const uint32_t*>(wasm::guest_memory_pointer(guest.pCode, static_cast<size_t>(guest.codeSize)));
+    if (!code) {
+        c.x[0] = ret_u64(VK_ERROR_INVALID_SHADER_NV);
+        return;
+    }
+    VkShaderModuleCreateInfo host{};
+    host.sType = guest.sType;
+    host.pNext = nullptr;
+    host.flags = guest.flags;
+    host.codeSize = static_cast<size_t>(guest.codeSize);
+    host.pCode = code;
+    VkShaderModule module = VK_NULL_HANDLE;
+    VkResult result = p_vkCreateShaderModule(arg<VkDevice>(c.x[0]), &host, nullptr, &module);
+    if (result == VK_SUCCESS && !wasm::write_guest_memory(c.x[3], &module, sizeof(module)))
+        result = VK_ERROR_OUT_OF_HOST_MEMORY;
+    c.x[0] = ret_u64(result);
+#else
+    c.x[0] = ret_u64(p_vkCreateShaderModule(arg<VkDevice>(c.x[0]), arg<const VkShaderModuleCreateInfo*>(c.x[1]),
+                                            nullptr, arg<VkShaderModule*>(c.x[3])));
+#endif
+}
+
+void w_vkBindImageMemory2(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    const uint32_t count = arg<uint32_t>(c.x[1]);
+    std::vector<GuestVkBindImageMemoryInfo> guest(count);
+    if (count && !wasm::read_guest_memory(c.x[2], guest.data(), guest.size() * sizeof(guest[0])))
+        fatal("VkBindImageMemoryInfo array is not committed guest memory");
+    std::vector<VkBindImageMemoryInfo> host(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        host[i].sType = guest[i].sType;
+        host[i].pNext = nullptr;
+        host[i].image = guest[i].image;
+        host[i].memory = guest[i].memory;
+        host[i].memoryOffset = guest[i].memoryOffset;
+    }
+    c.x[0] = ret_u64(p_vkBindImageMemory2(arg<VkDevice>(c.x[0]), count, host.empty() ? nullptr : host.data()));
+#else
+    c.x[0] = ret_u64(p_vkBindImageMemory2(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]),
+                                           arg<const VkBindImageMemoryInfo*>(c.x[2])));
+#endif
+}
+
+void w_vkBindImageMemory2KHR(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    w_vkBindImageMemory2(c);
+#else
+    c.x[0] = ret_u64(p_vkBindImageMemory2KHR(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]),
+                                              arg<const VkBindImageMemoryInfo*>(c.x[2])));
+#endif
+}
+
+void w_vkGetImageMemoryRequirements2(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    GuestVkImageMemoryRequirementsInfo2 guest_info{};
+    GuestVkMemoryRequirements2 guest_out{};
+    if (!wasm::read_guest_memory(c.x[1], &guest_info, sizeof(guest_info)) ||
+        !wasm::read_guest_memory(c.x[2], &guest_out, sizeof(guest_out)))
+        fatal("VkImageMemoryRequirementsInfo2 input/output is not committed guest memory");
+    VkImageMemoryRequirementsInfo2 host_info{};
+    host_info.sType = guest_info.sType;
+    host_info.pNext = nullptr;
+    host_info.image = guest_info.image;
+    VkMemoryRequirements2 host_out{};
+    host_out.sType = guest_out.sType;
+    host_out.pNext = nullptr;
+    p_vkGetImageMemoryRequirements2(arg<VkDevice>(c.x[0]), &host_info, &host_out);
+    guest_out.memoryRequirements = host_out.memoryRequirements;
+    if (!wasm::write_guest_memory(c.x[2], &guest_out, sizeof(guest_out)))
+        fatal("VkMemoryRequirements2 image output could not be written");
+#else
+    p_vkGetImageMemoryRequirements2(arg<VkDevice>(c.x[0]), arg<const VkImageMemoryRequirementsInfo2*>(c.x[1]),
+                                    arg<VkMemoryRequirements2*>(c.x[2]));
+#endif
+}
+
+void w_vkGetImageMemoryRequirements2KHR(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    w_vkGetImageMemoryRequirements2(c);
+#else
+    p_vkGetImageMemoryRequirements2KHR(arg<VkDevice>(c.x[0]), arg<const VkImageMemoryRequirementsInfo2*>(c.x[1]),
+                                        arg<VkMemoryRequirements2*>(c.x[2]));
+#endif
+}
+
 void w_vkAllocateMemory(CPU& c) {
 #if defined(__EMSCRIPTEN__)
     GuestVkMemoryAllocateInfo guest{};
@@ -745,6 +931,14 @@ NX_HLE("vkGetPhysicalDeviceSurfaceSupportKHR", w_vkGetPhysicalDeviceSurfaceSuppo
 NX_HLE("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", w_vkGetPhysicalDeviceSurfaceCapabilitiesKHR);
 NX_HLE("vkGetPhysicalDeviceSurfaceFormatsKHR", w_vkGetPhysicalDeviceSurfaceFormatsKHR);
 NX_HLE("vkGetPhysicalDeviceSurfacePresentModesKHR", w_vkGetPhysicalDeviceSurfacePresentModesKHR);
+NX_HLE("vkCreateImage", w_vkCreateImage);
+NX_HLE("vkCreateImageView", w_vkCreateImageView);
+NX_HLE("vkCreateSampler", w_vkCreateSampler);
+NX_HLE("vkCreateShaderModule", w_vkCreateShaderModule);
+NX_HLE("vkBindImageMemory2", w_vkBindImageMemory2);
+NX_HLE("vkBindImageMemory2KHR", w_vkBindImageMemory2KHR);
+NX_HLE("vkGetImageMemoryRequirements2", w_vkGetImageMemoryRequirements2);
+NX_HLE("vkGetImageMemoryRequirements2KHR", w_vkGetImageMemoryRequirements2KHR);
 NX_HLE("vkAllocateMemory", w_vkAllocateMemory);
 NX_HLE("vkCreateBuffer", w_vkCreateBuffer);
 NX_HLE("vkBindBufferMemory2", w_vkBindBufferMemory2);
