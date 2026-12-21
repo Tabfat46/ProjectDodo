@@ -2,6 +2,7 @@
 // mappings, and the initial static TLS every thread starts with. kernel.cpp dispatches to these.
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 #include <nx/game.h>
@@ -9,6 +10,10 @@
 
 #include "kernel.h"
 #include "types/svc.h"
+
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
 
 namespace nx {
 
@@ -82,8 +87,15 @@ uint32_t set_thread_core_mask(uint32_t handle, int32_t ideal, uint64_t mask) {
 uint32_t map_transfer_memory(uint32_t handle, uint64_t addr, uint64_t size) {
     auto tm = std::dynamic_pointer_cast<KTransferMemory>(handle_get(handle));
     if (!tm) return 0xE401;
-    commit(addr, size);
-    std::memcpy(reinterpret_cast<void*>(addr), reinterpret_cast<void*>(tm->addr), std::min(size, tm->size));
+    if (!commit(addr, size)) return 0xEA01;
+    const size_t count = static_cast<size_t>(std::min(size, tm->size));
+#if defined(__EMSCRIPTEN__)
+    std::vector<uint8_t> copy(count);
+    if (!wasm::read_guest_memory(tm->addr, copy.data(), count) ||
+        !wasm::write_guest_memory(addr, copy.data(), count)) return 0xEA01;
+#else
+    std::memcpy(reinterpret_cast<void*>(addr), reinterpret_cast<void*>(tm->addr), count);
+#endif
     vm_set(addr, size, kMemAlias, 3);
     return 0;
 }
@@ -91,7 +103,16 @@ uint32_t map_transfer_memory(uint32_t handle, uint64_t addr, uint64_t size) {
 // UnmapTransferMemory(handle, addr, size): the contents go back to the owner.
 uint32_t unmap_transfer_memory(uint32_t handle, uint64_t addr, uint64_t size) {
     auto tm = std::dynamic_pointer_cast<KTransferMemory>(handle_get(handle));
-    if (tm) std::memcpy(reinterpret_cast<void*>(tm->addr), reinterpret_cast<void*>(addr), std::min(size, tm->size));
+    if (tm) {
+        const size_t count = static_cast<size_t>(std::min(size, tm->size));
+#if defined(__EMSCRIPTEN__)
+        std::vector<uint8_t> copy(count);
+        if (!wasm::read_guest_memory(addr, copy.data(), count) ||
+            !wasm::write_guest_memory(tm->addr, copy.data(), count)) return 0xEA01;
+#else
+        std::memcpy(reinterpret_cast<void*>(tm->addr), reinterpret_cast<void*>(addr), count);
+#endif
+    }
     decommit(addr, size);
     vm_set(addr, size, kMemFree, 0);
     return 0;
@@ -104,13 +125,25 @@ std::vector<uint8_t> g_tls_template;
 }
 
 void set_tls_template(uint64_t start, uint64_t end) {
+#if defined(__EMSCRIPTEN__)
+    if (end < start || end - start > std::numeric_limits<size_t>::max()) fatal("invalid guest TLS template range");
+    g_tls_template.resize(static_cast<size_t>(end - start));
+    if (!wasm::read_guest_memory(start, g_tls_template.data(), g_tls_template.size()))
+        fatal("cannot read guest TLS template");
+#else
     g_tls_template.assign(reinterpret_cast<const uint8_t*>(start), reinterpret_cast<const uint8_t*>(end));
+#endif
 }
 
 void init_tls_block(uint64_t block) {
-    if (!g_tls_template.empty())
-        std::memcpy(reinterpret_cast<void*>(block + sizeof(ThreadControlBlock)), g_tls_template.data(),
-                    g_tls_template.size());
+    if (g_tls_template.empty()) return;
+#if defined(__EMSCRIPTEN__)
+    if (!wasm::write_guest_memory(block + sizeof(ThreadControlBlock), g_tls_template.data(), g_tls_template.size()))
+        fatal("cannot write guest TLS block");
+#else
+    std::memcpy(reinterpret_cast<void*>(block + sizeof(ThreadControlBlock)), g_tls_template.data(),
+                g_tls_template.size());
+#endif
 }
 
 }  // namespace nx
