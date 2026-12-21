@@ -36,8 +36,11 @@ struct GuestPtr {
     uint64_t address = 0;
     constexpr GuestPtr() = default;
     constexpr GuestPtr(uint64_t guest_address) : address(guest_address) {}
+#if !defined(__EMSCRIPTEN__)
+    // Native guest pages are mapped at their guest virtual addresses, so a host pointer is also a guest address.
     template <typename U>
     GuestPtr(U* host_pointer) : address(reinterpret_cast<uintptr_t>(host_pointer)) {}
+#endif
     T* get() const {
         if (!address) return nullptr;
         if constexpr (std::is_void_v<T>) {
