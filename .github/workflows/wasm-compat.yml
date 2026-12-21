@@ -50,10 +50,8 @@ jobs:
             tests/wasm_guest_memory_test.cpp runtime/src/wasm_guest_memory.cpp \
             -o /tmp/wasm_guest_memory
           /tmp/wasm_guest_memory
-      - name: Install Vulkan headers for runtime interfaces
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libvulkan-dev
+      - name: Fetch portable Vulkan headers
+        run: git clone --depth 1 --branch v1.4.357 https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/Vulkan-Headers
       - name: Install Emscripten
         uses: mymindstorm/setup-emsdk@v14
       - name: Compile and run real WebAssembly tests
@@ -69,7 +67,7 @@ jobs:
       - name: Compile runtime guest-memory consumers for wasm32
         run: |
           for source in memory loader svc_process ipc hle_audio; do
-            em++ -std=c++20 -O2 -pthread -I/usr/include -Iruntime/include -Iruntime/src -Imodkit/include \
+            em++ -std=c++20 -O2 -pthread -I/tmp/Vulkan-Headers/include -Iruntime/include -Iruntime/src -Imodkit/include \
               -c "runtime/src/$source.cpp" -o "/tmp/$source.o"
           done
           for source in hle_fs hle_net hle_hostnet hle_jpeg; do
@@ -81,5 +79,5 @@ jobs:
       - name: Configure and compile the complete browser runtime
         run: |
           emcmake cmake -S . -B /tmp/acnh-web-build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DNX_GAME_FROM_FOLDER=ON -DNX_LAUNCHER=OFF -DNX_TESTS=OFF
+            -DCMAKE_BUILD_TYPE=Release -DNX_VULKAN_INCLUDE=/tmp/Vulkan-Headers/include -DNX_GAME_FROM_FOLDER=ON -DNX_LAUNCHER=OFF -DNX_TESTS=OFF
           cmake --build /tmp/acnh-web-build --target acnh_web_compile --parallel 2
