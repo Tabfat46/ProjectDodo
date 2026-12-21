@@ -314,17 +314,7 @@ void w_vkGetPhysicalDeviceQueueFamilyProperties2KHR(CPU& c) {
     w_vkGetPhysicalDeviceQueueFamilyProperties2(c);
 }
 
-void w_vkGetDeviceQueue(CPU& c) {
-    VkQueue queue = VK_NULL_HANDLE;
-    p_vkGetDeviceQueue(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]), arg<uint32_t>(c.x[2]), &queue);
-#if defined(__EMSCRIPTEN__)
-    const uint64_t guest_handle = reinterpret_cast<uint64_t>(queue);
-    if (!wasm::write_guest_memory(c.x[3], &guest_handle, sizeof(guest_handle)))
-        fatal("vkGetDeviceQueue output handle is not committed guest memory");
-#else
-    *arg<VkQueue*>(c.x[3]) = queue;
-#endif
-}
+
 
 // ---- device ---------------------------------------------------------------------------------------------------
 
@@ -924,7 +914,6 @@ NX_HLE("vkCreateDevice", w_vkCreateDevice);
 NX_HLE("vkGetPhysicalDeviceQueueFamilyProperties", w_vkGetPhysicalDeviceQueueFamilyProperties);
 NX_HLE("vkGetPhysicalDeviceQueueFamilyProperties2", w_vkGetPhysicalDeviceQueueFamilyProperties2);
 NX_HLE("vkGetPhysicalDeviceQueueFamilyProperties2KHR", w_vkGetPhysicalDeviceQueueFamilyProperties2KHR);
-NX_HLE("vkGetDeviceQueue", w_vkGetDeviceQueue);
 NX_HLE("vkGetPhysicalDeviceQueueFamilyProperties2KHR", w_vkGetPhysicalDeviceQueueFamilyProperties2);
 NX_HLE("vkCreateViSurfaceNN", w_vkCreateViSurfaceNN);
 NX_HLE("vkDestroySurfaceKHR", w_vkDestroySurfaceKHR);
