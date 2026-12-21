@@ -48,7 +48,8 @@ private:
     std::unique_ptr<std::atomic<Leaf*>[]> leaves_;
     mutable std::mutex allocation_mutex_;
     std::vector<std::unique_ptr<Leaf>> owned_leaves_;
-    std::vector<std::unique_ptr<std::byte[]>> owned_pages_;
+    std::vector<std::unique_ptr<std::byte[]>> owned_blocks_;
+    uint64_t allocated_pages_ = 0;  // includes retired pages retained for readers racing decommit
     std::atomic<uint64_t> resident_pages_{0};
 };
 
