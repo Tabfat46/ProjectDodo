@@ -56,6 +56,12 @@ jobs:
         run: |
           npm install --prefix web/kwvk
           npm run --prefix web/kwvk build
+      - name: Build upstream Naga shader translator for WebAssembly
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo build --release --manifest-path web/kwvk/shader/Cargo.toml --target wasm32-unknown-unknown
+          mkdir -p web/kwvk/dist
+          cp web/kwvk/shader/target/wasm32-unknown-unknown/release/projectdodo_webgpu_shader.wasm web/kwvk/dist/shader.wasm
       - name: Test WebGPU Vulkan protocol framing
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -Iruntime/src \
