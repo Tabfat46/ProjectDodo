@@ -30,6 +30,16 @@ T* as(uint64_t address) {
 #endif
 }
 
+// A byte span in guest memory, including ranges whose length is known only by the caller.
+inline void* as_bytes(uint64_t address, size_t size) {
+#if defined(__EMSCRIPTEN__)
+    return wasm_guest_pointer(address, size);
+#else
+    (void)size;
+    return reinterpret_cast<void*>(address);
+#endif
+}
+
 // A pointer stored inside guest memory is always a 64-bit guest address, even in a wasm32 host.
 template <typename T>
 struct GuestPtr {
