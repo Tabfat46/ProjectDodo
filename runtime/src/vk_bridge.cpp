@@ -745,6 +745,12 @@ NX_HLE("vkGetPhysicalDeviceSurfaceSupportKHR", w_vkGetPhysicalDeviceSurfaceSuppo
 NX_HLE("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", w_vkGetPhysicalDeviceSurfaceCapabilitiesKHR);
 NX_HLE("vkGetPhysicalDeviceSurfaceFormatsKHR", w_vkGetPhysicalDeviceSurfaceFormatsKHR);
 NX_HLE("vkGetPhysicalDeviceSurfacePresentModesKHR", w_vkGetPhysicalDeviceSurfacePresentModesKHR);
+NX_HLE("vkAllocateMemory", w_vkAllocateMemory);
+NX_HLE("vkCreateBuffer", w_vkCreateBuffer);
+NX_HLE("vkBindBufferMemory2", w_vkBindBufferMemory2);
+NX_HLE("vkBindBufferMemory2KHR", w_vkBindBufferMemory2KHR);
+NX_HLE("vkGetBufferMemoryRequirements2", w_vkGetBufferMemoryRequirements2);
+NX_HLE("vkGetBufferMemoryRequirements2KHR", w_vkGetBufferMemoryRequirements2KHR);
 NX_HLE("vkMapMemory", w_vkMapMemory);
 NX_HLE("vkUnmapMemory", w_vkUnmapMemory);
 NX_HLE("vkFlushMappedMemoryRanges", w_vkFlushMappedMemoryRanges);
