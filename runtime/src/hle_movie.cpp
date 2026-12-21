@@ -140,7 +140,11 @@ uint64_t key(const char* k) {
     if (it != keys.end()) return it->second;
     if (!g_strings || next + std::strlen(k) + 1 > 0x1000) g_strings = kernel_alloc(0x1000), next = 0;
     uint64_t a = g_strings + next;
+#if defined(__EMSCRIPTEN__)
+    if (!wasm::write_guest_memory(a, k, std::strlen(k) + 1)) fatal("movie string pool is not committed guest memory");
+#else
     std::memcpy(reinterpret_cast<void*>(a), k, std::strlen(k) + 1);
+#endif
     next += (std::strlen(k) + 16) & ~uint64_t(15);
     keys[k] = a;
     return a;
@@ -307,8 +311,14 @@ std::vector<uint8_t> find_buffer(CPU& c, uint64_t md, const char* k) {
     if (!buf) return {};
     uint64_t p = guest_call(c, data, {buf}), n = uint32_t(guest_call(c, size, {buf}));
     if (!p || n > (1u << 20)) return {};
+#if defined(__EMSCRIPTEN__)
+    std::vector<uint8_t> bytes(n);
+    if (!wasm::read_guest_memory(p, bytes.data(), bytes.size())) return {};
+    return bytes;
+#else
     const uint8_t* b = reinterpret_cast<const uint8_t*>(p);
     return std::vector<uint8_t>(b, b + n);
+#endif
 }
 
 // Vorbis: the identification and setup headers from csd-0/csd-1, with an empty comment header between them (the
@@ -506,7 +516,14 @@ void SendInputBufferForDecode(CPU& c) {
         std::lock_guard lk(d->lock);
         if (!d->started) return void(c.x[0] = kOk);
         size_t before = d->decoded.size();
+#if defined(__EMSCRIPTEN__)
+        std::vector<uint8_t> input(static_cast<size_t>(size));
+        if (!wasm::read_guest_memory(d->inputs[index] + offset, input.data(), input.size()))
+            fatal("movie input buffer is not committed guest memory");
+        decode(*d, input.data(), input.size(), pts, flags);
+#else
         decode(*d, reinterpret_cast<const uint8_t*>(d->inputs[index] + offset), size_t(size), pts, flags);
+#endif
         if (d->sent++ % 300 == 0)
             log("movie: %s input %llu: %d bytes at %lld us, flags %#x; %llu frames decoded, %zu decoded waiting",
                 d->audio() ? "audio" : "video", (unsigned long long)d->sent, size, (long long)pts, flags,
@@ -633,7 +650,17 @@ void GetOutputBuffer(CPU& c) {  // Status (int index, Buffer* out): the frame co
         if (d->audio()) {
             const Frame& f = it->second;
             n = cap > 0 ? std::min<size_t>(f.data.size(), cap) : f.data.size();
+#if defined(__EMSCRIPTEN__)
+            if (n && dst && !wasm::write_guest_memory(dst, f.data.data(), n))
+                fatal("movie output buffer is not committed guest memory");
+#else
+#if defined(__EMSCRIPTEN__)
+            if (n && dst && !wasm::write_guest_memory(dst, f.data.data(), n))
+                fatal("movie output buffer is not committed guest memory");
+#else
             if (n && dst) std::memcpy(reinterpret_cast<void*>(dst), f.data.data(), n);
+#endif
+#endif
             if (d->copied++ % 300 == 0)
                 log("movie: audio frame %llu at %lld us -> buffer %llx (capacity %llu, %zu of %zu bytes); %llu sent, %llu decoded, "
                     "%llu acquired, %llu released", (unsigned long long)d->copied, (long long)f.pts,
