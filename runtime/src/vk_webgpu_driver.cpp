@@ -411,6 +411,238 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory2KHR(VkDevice device, uint32_t 
     return nx::vk_webgpu::vkBindBufferMemory2(device, count, infos);
 }
 
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateImage(VkDevice, const VkImageCreateInfo* info,
+                                               const VkAllocationCallbacks*, VkImage* output) {
+    if (!info || !output || !info->extent.width || !info->extent.height || !info->extent.depth ||
+        !info->mipLevels || !info->arrayLayers) return VK_ERROR_INITIALIZATION_FAILED;
+    if (info->flags & (VK_IMAGE_CREATE_SPARSE_BINDING_BIT | VK_IMAGE_CREATE_SPARSE_RESIDENCY_BIT |
+                       VK_IMAGE_CREATE_SPARSE_ALIASED_BIT)) return VK_ERROR_FEATURE_NOT_PRESENT;
+    auto* image = new (std::nothrow) Image;
+    if (!image) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    image->id = g_next_object_id.fetch_add(1, std::memory_order_relaxed);
+    image->type = info->imageType;
+    image->format = info->format;
+    image->extent = info->extent;
+    image->mip_levels = info->mipLevels;
+    image->array_layers = info->arrayLayers;
+    image->samples = info->samples;
+    image->tiling = info->tiling;
+    image->usage = info->usage;
+    const std::string message = "{\"op\":\"vkCreateImage\",\"id\":" + std::to_string(image->id) +
+        ",\"format\":" + std::to_string(static_cast<int32_t>(info->format)) +
+        ",\"tiling\":" + std::to_string(static_cast<int32_t>(info->tiling)) +
+        ",\"extent\":{\"width\":" + std::to_string(info->extent.width) +
+        ",\"height\":" + std::to_string(info->extent.height) +
+        ",\"depth\":" + std::to_string(info->extent.depth) + "}" +
+        ",\"imageType\":" + std::to_string(static_cast<int32_t>(info->imageType)) +
+        ",\"mipLevels\":" + std::to_string(info->mipLevels) +
+        ",\"arrayLayers\":" + std::to_string(info->arrayLayers) +
+        ",\"samples\":" + std::to_string(static_cast<uint32_t>(info->samples)) +
+        ",\"usage\":" + std::to_string(info->usage) + "}";
+    try {
+        send_oneway(message);
+    } catch (...) {
+        delete image;
+        return VK_ERROR_DEVICE_LOST;
+    }
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_images.push_back(image);
+    }
+    *output = make_handle<VkImage>(image);
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkDestroyImage(VkDevice, VkImage handle, const VkAllocationCallbacks*) {
+    Image* image = get_image(handle);
+    if (!image) return;
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_images.erase(std::remove(g_images.begin(), g_images.end(), image), g_images.end());
+    }
+    try { send_oneway("{\"op\":\"destroy\",\"ids\":[" + std::to_string(image->id) + "]}"); }
+    catch (...) { g_device_lost.store(true, std::memory_order_relaxed); }
+    delete image;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateImageView(VkDevice, const VkImageViewCreateInfo* info,
+                                                   const VkAllocationCallbacks*, VkImageView* output) {
+    if (!info || !output) return VK_ERROR_INITIALIZATION_FAILED;
+    Image* image = get_image(info->image);
+    if (!image) return VK_ERROR_INITIALIZATION_FAILED;
+    auto* view = new (std::nothrow) ImageView;
+    if (!view) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    view->id = g_next_object_id.fetch_add(1, std::memory_order_relaxed);
+    view->image = info->image;
+    const auto& sw = info->components;
+    const auto& r = info->subresourceRange;
+    const std::string message = "{\"op\":\"vkCreateImageView\",\"id\":" + std::to_string(view->id) +
+        ",\"image\":" + std::to_string(image->id) +
+        ",\"viewType\":" + std::to_string(static_cast<int32_t>(info->viewType)) +
+        ",\"format\":" + std::to_string(static_cast<int32_t>(info->format)) +
+        ",\"components\":{\"r\":" + std::to_string(static_cast<int32_t>(sw.r)) +
+        ",\"g\":" + std::to_string(static_cast<int32_t>(sw.g)) +
+        ",\"b\":" + std::to_string(static_cast<int32_t>(sw.b)) +
+        ",\"a\":" + std::to_string(static_cast<int32_t>(sw.a)) + "}" +
+        ",\"subresourceRange\":{\"aspectMask\":" + std::to_string(r.aspectMask) +
+        ",\"baseMipLevel\":" + std::to_string(r.baseMipLevel) +
+        ",\"levelCount\":" + std::to_string(r.levelCount) +
+        ",\"baseArrayLayer\":" + std::to_string(r.baseArrayLayer) +
+        ",\"layerCount\":" + std::to_string(r.layerCount) + "}}";
+    try { send_oneway(message); }
+    catch (...) { delete view; return VK_ERROR_DEVICE_LOST; }
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_image_views.push_back(view);
+    }
+    *output = make_handle<VkImageView>(view);
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkDestroyImageView(VkDevice, VkImageView handle, const VkAllocationCallbacks*) {
+    ImageView* view = get_image_view(handle);
+    if (!view) return;
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_image_views.erase(std::remove(g_image_views.begin(), g_image_views.end(), view), g_image_views.end());
+    }
+    try { send_oneway("{\"op\":\"destroy\",\"ids\":[" + std::to_string(view->id) + "]}"); }
+    catch (...) { g_device_lost.store(true, std::memory_order_relaxed); }
+    delete view;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateSampler(VkDevice, const VkSamplerCreateInfo* info,
+                                                 const VkAllocationCallbacks*, VkSampler* output) {
+    if (!info || !output) return VK_ERROR_INITIALIZATION_FAILED;
+    auto* sampler = new (std::nothrow) Sampler;
+    if (!sampler) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    sampler->id = g_next_object_id.fetch_add(1, std::memory_order_relaxed);
+    const std::string message = "{\"op\":\"vkCreateSampler\",\"id\":" + std::to_string(sampler->id) +
+        ",\"magFilter\":" + std::to_string(static_cast<int32_t>(info->magFilter)) +
+        ",\"minFilter\":" + std::to_string(static_cast<int32_t>(info->minFilter)) +
+        ",\"mipmapMode\":" + std::to_string(static_cast<int32_t>(info->mipmapMode)) +
+        ",\"addressModeU\":" + std::to_string(static_cast<int32_t>(info->addressModeU)) +
+        ",\"addressModeV\":" + std::to_string(static_cast<int32_t>(info->addressModeV)) +
+        ",\"addressModeW\":" + std::to_string(static_cast<int32_t>(info->addressModeW)) +
+        ",\"mipLodBias\":" + std::to_string(info->mipLodBias) +
+        ",\"anisotropyEnable\":" + std::to_string(info->anisotropyEnable) +
+        ",\"maxAnisotropy\":" + std::to_string(info->maxAnisotropy) +
+        ",\"compareEnable\":" + std::to_string(info->compareEnable) +
+        ",\"compareOp\":" + std::to_string(static_cast<int32_t>(info->compareOp)) +
+        ",\"minLod\":" + std::to_string(info->minLod) +
+        ",\"maxLod\":" + std::to_string(info->maxLod) +
+        ",\"borderColor\":" + std::to_string(static_cast<int32_t>(info->borderColor)) +
+        ",\"unnormalizedCoordinates\":" + std::to_string(info->unnormalizedCoordinates) + "}";
+    try { send_oneway(message); }
+    catch (...) { delete sampler; return VK_ERROR_DEVICE_LOST; }
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_samplers.push_back(sampler);
+    }
+    *output = make_handle<VkSampler>(sampler);
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkDestroySampler(VkDevice, VkSampler handle, const VkAllocationCallbacks*) {
+    Sampler* sampler = get_sampler(handle);
+    if (!sampler) return;
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_samplers.erase(std::remove(g_samplers.begin(), g_samplers.end(), sampler), g_samplers.end());
+    }
+    try { send_oneway("{\"op\":\"destroy\",\"ids\":[" + std::to_string(sampler->id) + "]}"); }
+    catch (...) { g_device_lost.store(true, std::memory_order_relaxed); }
+    delete sampler;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateShaderModule(VkDevice, const VkShaderModuleCreateInfo* info,
+                                                      const VkAllocationCallbacks*, VkShaderModule* output) {
+    if (!info || !output || !info->pCode || !info->codeSize || (info->codeSize & 3u))
+        return VK_ERROR_INITIALIZATION_FAILED;
+    auto* shader = new (std::nothrow) ShaderModule;
+    if (!shader) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    shader->id = g_next_object_id.fetch_add(1, std::memory_order_relaxed);
+    try {
+        send_oneway("{\"op\":\"vkCreateShaderModule\",\"id\":" + std::to_string(shader->id) + "}",
+                    reinterpret_cast<const uint8_t*>(info->pCode), info->codeSize);
+    } catch (...) {
+        delete shader;
+        return VK_ERROR_DEVICE_LOST;
+    }
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_shader_modules.push_back(shader);
+    }
+    *output = make_handle<VkShaderModule>(shader);
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkDestroyShaderModule(VkDevice, VkShaderModule handle, const VkAllocationCallbacks*) {
+    ShaderModule* shader = get_shader_module(handle);
+    if (!shader) return;
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_shader_modules.erase(std::remove(g_shader_modules.begin(), g_shader_modules.end(), shader), g_shader_modules.end());
+    }
+    try { send_oneway("{\"op\":\"destroy\",\"ids\":[" + std::to_string(shader->id) + "]}"); }
+    catch (...) { g_device_lost.store(true, std::memory_order_relaxed); }
+    delete shader;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements(VkDevice, VkImage handle, VkMemoryRequirements* requirements) {
+    Image* image = get_image(handle);
+    if (!image || !requirements) return;
+    requirements->size = image_memory_size(image);
+    requirements->alignment = 256;
+    requirements->memoryTypeBits = 0x3;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements2(VkDevice device,
+    const VkImageMemoryRequirementsInfo2* info, VkMemoryRequirements2* requirements) {
+    if (!info || !requirements) return;
+    vkGetImageMemoryRequirements(device, info->image, &requirements->memoryRequirements);
+    for (auto* next = static_cast<VkBaseOutStructure*>(requirements->pNext); next; next = next->pNext) {
+        if (next->sType == VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS) {
+            auto* dedicated = reinterpret_cast<VkMemoryDedicatedRequirements*>(next);
+            dedicated->prefersDedicatedAllocation = VK_FALSE;
+            dedicated->requiresDedicatedAllocation = VK_FALSE;
+        }
+    }
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements2KHR(VkDevice device,
+    const VkImageMemoryRequirementsInfo2* info, VkMemoryRequirements2* requirements) {
+    nx::vk_webgpu::vkGetImageMemoryRequirements2(device, info, requirements);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory(VkDevice, VkImage handle, VkDeviceMemory memory_handle,
+                                                  VkDeviceSize offset) {
+    Image* image = get_image(handle);
+    DeviceMemory* memory = get_memory(memory_handle);
+    const VkDeviceSize size = image_memory_size(image);
+    if (!image || !memory || (offset & 255u) || offset > memory->size || size > memory->size - offset)
+        return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    std::lock_guard lock(g_driver_mutex);
+    image->memory = memory_handle;
+    image->memory_offset = offset;
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory2(VkDevice device, uint32_t count,
+                                                   const VkBindImageMemoryInfo* infos) {
+    if (count && !infos) return VK_ERROR_INITIALIZATION_FAILED;
+    for (uint32_t i = 0; i < count; ++i) {
+        const VkResult result = nx::vk_webgpu::vkBindImageMemory(device, infos[i].image, infos[i].memory, infos[i].memoryOffset);
+        if (result != VK_SUCCESS) return result;
+    }
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory2KHR(VkDevice device, uint32_t count,
+                                                      const VkBindImageMemoryInfo* infos) {
+    return nx::vk_webgpu::vkBindImageMemory2(device, count, infos);
+}
+
 VKAPI_ATTR VkResult VKAPI_CALL vkAllocateMemory(VkDevice, const VkMemoryAllocateInfo* info,
                                                  const VkAllocationCallbacks*, VkDeviceMemory* memory) {
     return allocate_device_memory(info, memory);
