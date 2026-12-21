@@ -11,6 +11,11 @@
 #include <nx/game.h>
 
 #include "vk_bridge_shared.h"
+
+#if defined(__EMSCRIPTEN__)
+#include "vk_guest_structs.h"
+#include "wasm_guest_memory.h"
+#endif
 #include "vk_present.h"
 
 namespace nx::vk {
@@ -213,7 +218,36 @@ void check_orientation(SwapchainInfo& s) {
 }
 
 void w_vkCreateSwapchainKHR(CPU& c) {  // (device, const VkSwapchainCreateInfoKHR*, alloc, VkSwapchainKHR*)
-    VkSwapchainCreateInfoKHR ci = *reinterpret_cast<const VkSwapchainCreateInfoKHR*>(c.x[1]);
+    VkSwapchainCreateInfoKHR ci{};
+#if defined(__EMSCRIPTEN__)
+    GuestVkSwapchainCreateInfoKHR guest{};
+    if (!wasm::read_guest_memory(c.x[1], &guest, sizeof(guest)))
+        fatal("VkSwapchainCreateInfoKHR is not committed guest memory");
+    ci.sType = guest.sType;
+    ci.pNext = nullptr;
+    ci.flags = guest.flags;
+    ci.surface = guest.surface;
+    ci.minImageCount = guest.minImageCount;
+    ci.imageFormat = guest.imageFormat;
+    ci.imageColorSpace = guest.imageColorSpace;
+    ci.imageExtent = guest.imageExtent;
+    ci.imageArrayLayers = guest.imageArrayLayers;
+    ci.imageUsage = guest.imageUsage;
+    ci.imageSharingMode = guest.imageSharingMode;
+    ci.queueFamilyIndexCount = guest.queueFamilyIndexCount;
+    if (guest.queueFamilyIndexCount) {
+        ci.pQueueFamilyIndices = static_cast<const uint32_t*>(wasm::guest_memory_pointer(
+            guest.pQueueFamilyIndices, size_t(guest.queueFamilyIndexCount) * sizeof(uint32_t)));
+        if (!ci.pQueueFamilyIndices) fatal("swapchain queue-family indices are not committed guest memory");
+    }
+    ci.preTransform = guest.preTransform;
+    ci.compositeAlpha = guest.compositeAlpha;
+    ci.presentMode = guest.presentMode;
+    ci.clipped = guest.clipped;
+    ci.oldSwapchain = guest.oldSwapchain;
+#else
+    ci = *reinterpret_cast<const VkSwapchainCreateInfoKHR*>(c.x[1]);
+#endif
     uint64_t game_surface = reinterpret_cast<uint64_t>(ci.surface);
     ci.surface = bridge::host_surface(game_surface);
     ci.pNext = nullptr;
@@ -591,7 +625,46 @@ void w_vkQueuePresentKHR(CPU& c) {
     static auto t0 = std::chrono::steady_clock::now();
     static const std::vector<uint64_t> shots = screenshot_frames();
     VkQueue queue = arg<VkQueue>(c.x[0]);
-    VkPresentInfoKHR pi = *arg<const VkPresentInfoKHR*>(c.x[1]);
+    VkPresentInfoKHR pi{};
+    uint64_t guest_results_address = 0;
+    std::vector<VkSemaphore> guest_wait_semaphores;
+    std::vector<VkSwapchainKHR> guest_swapchains;
+    std::vector<uint32_t> guest_image_indices;
+    std::vector<VkResult> guest_results;
+#if defined(__EMSCRIPTEN__)
+    GuestVkPresentInfoKHR guest{};
+    if (!wasm::read_guest_memory(c.x[1], &guest, sizeof(guest)))
+        fatal("VkPresentInfoKHR is not committed guest memory");
+    pi.sType = guest.sType;
+    pi.pNext = nullptr;
+    pi.waitSemaphoreCount = guest.waitSemaphoreCount;
+    if (guest.waitSemaphoreCount) {
+        guest_wait_semaphores.resize(guest.waitSemaphoreCount);
+        if (!wasm::read_guest_memory(guest.pWaitSemaphores, guest_wait_semaphores.data(),
+                                     guest_wait_semaphores.size() * sizeof(VkSemaphore)))
+            fatal("VkPresentInfoKHR wait-semaphore array is not committed guest memory");
+    }
+    pi.pWaitSemaphores = guest_wait_semaphores.empty() ? nullptr : guest_wait_semaphores.data();
+    pi.swapchainCount = guest.swapchainCount;
+    if (guest.swapchainCount) {
+        guest_swapchains.resize(guest.swapchainCount);
+        guest_image_indices.resize(guest.swapchainCount);
+        if (!wasm::read_guest_memory(guest.pSwapchains, guest_swapchains.data(),
+                                     guest_swapchains.size() * sizeof(VkSwapchainKHR)) ||
+            !wasm::read_guest_memory(guest.pImageIndices, guest_image_indices.data(),
+                                     guest_image_indices.size() * sizeof(uint32_t)))
+            fatal("VkPresentInfoKHR swapchain/index arrays are not committed guest memory");
+    }
+    pi.pSwapchains = guest_swapchains.empty() ? nullptr : guest_swapchains.data();
+    pi.pImageIndices = guest_image_indices.empty() ? nullptr : guest_image_indices.data();
+    guest_results_address = guest.pResults;
+    if (guest_results_address) {
+        guest_results.resize(guest.swapchainCount, VK_SUCCESS);
+        pi.pResults = guest_results.data();
+    }
+#else
+    pi = *arg<const VkPresentInfoKHR*>(c.x[1]);
+#endif
     VkSemaphore extra = VK_NULL_HANDLE;
     if (std::find(shots.begin(), shots.end(), frames + 1) != shots.end()) capture(queue, pi, frames + 1, extra);
     std::vector<uint32_t> host_indices;
@@ -639,6 +712,11 @@ void w_vkQueuePresentKHR(CPU& c) {
         last = now;
         worst = 0;
     }
+#if defined(__EMSCRIPTEN__)
+    if (guest_results_address && !wasm::write_guest_memory(guest_results_address, guest_results.data(),
+                                                           guest_results.size() * sizeof(VkResult)))
+        fatal("VkPresentInfoKHR result array could not be written");
+#endif
     c.x[0] = ret_u64(r);
 }
 
