@@ -1,18 +1,21 @@
 #pragma once
 
+#include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
-#include <unordered_map>
+#include <vector>
 
 namespace nx::wasm {
 
-// Sparse 64-bit guest virtual address space backed by committed 4 KiB pages.
-// The API deliberately accepts guest addresses, never host pointers.
+// Sparse 64-bit guest virtual address space. A two-level atomic page table makes guest loads/stores
+// lock-free after commit; page storage is stable until GuestMemory is destroyed.
 class GuestMemory {
 public:
     static constexpr uint64_t kPageSize = 4 * 1024;
+    static constexpr uint64_t kLeafPages = 1024;
 
     GuestMemory(uint64_t base, uint64_t size, uint64_t resident_limit);
     GuestMemory(const GuestMemory&) = delete;
@@ -28,16 +31,25 @@ public:
     uint64_t resident_bytes() const;
 
 private:
-    using Page = std::unique_ptr<std::byte[]>;
-    Page* page_for(uint64_t page_index);
-    const Page* find_page(uint64_t page_index) const;
-    bool range_committed(uint64_t first, uint64_t last) const;
+    using Page = std::byte[];
+    struct Leaf {
+        std::array<std::atomic<std::byte*>, kLeafPages> pages;
+        Leaf();
+    };
+
+    Leaf* leaf_for(uint64_t page_index) const noexcept;
+    std::byte* page_for(uint64_t page_index) const noexcept;
+    bool range_committed(uint64_t first, uint64_t last) const noexcept;
 
     const uint64_t base_;
     const uint64_t size_;
     const uint64_t resident_limit_;
-    mutable std::mutex mutex_;
-    std::unordered_map<uint64_t, Page> pages_;
+    size_t leaf_count_ = 0;
+    std::unique_ptr<std::atomic<Leaf*>[]> leaves_;
+    mutable std::mutex allocation_mutex_;
+    std::vector<std::unique_ptr<Leaf>> owned_leaves_;
+    std::vector<std::unique_ptr<std::byte[]>> owned_pages_;
+    std::atomic<uint64_t> resident_pages_{0};
 };
 
 // One process-wide address space, initialized by nx::memory_init on WebAssembly.
