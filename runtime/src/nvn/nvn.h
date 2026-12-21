@@ -224,7 +224,7 @@ void zero_copy_release(MemoryPool& p);
 bool zero_copy_device_extensions();  // the Vulkan device enables the dma-buf export extensions
 
 // Host address of `offset` in a pool, through its virtual mappings if it has no storage of its own; 0 if unmapped.
-uint64_t pool_host(const MemoryPool& pool, uint64_t offset);
+uint64_t pool_host(const MemoryPool& pool, uint64_t offset, uint64_t size = 1);
 
 // GPU virtual addresses: every pool gets a range; address -> (pool, offset) for command translation.
 uint64_t gpu_alloc(uint64_t size);
