@@ -42,6 +42,10 @@
 #include <nx/guest.h>
 #include <nx/runtime.h>
 
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
+
 #include "types/movie.h"
 
 namespace nx {
