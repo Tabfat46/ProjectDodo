@@ -119,6 +119,45 @@ struct GuestVkBufferCreateInfo {
     uint64_t pQueueFamilyIndices;
 };
 
+struct GuestVkSwapchainCreateInfoKHR {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkSwapchainCreateFlagsKHR flags;
+    uint32_t _padding1;
+    VkSurfaceKHR surface;
+    uint32_t minImageCount;
+    VkFormat imageFormat;
+    VkColorSpaceKHR imageColorSpace;
+    VkExtent2D imageExtent;
+    uint32_t imageArrayLayers;
+    VkImageUsageFlags imageUsage;
+    VkSharingMode imageSharingMode;
+    uint32_t queueFamilyIndexCount;
+    uint32_t _padding2;
+    uint64_t pQueueFamilyIndices;
+    VkSurfaceTransformFlagBitsKHR preTransform;
+    VkCompositeAlphaFlagBitsKHR compositeAlpha;
+    VkPresentModeKHR presentMode;
+    VkBool32 clipped;
+    uint32_t _padding3;
+    VkSwapchainKHR oldSwapchain;
+};
+
+struct GuestVkPresentInfoKHR {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    uint32_t waitSemaphoreCount;
+    uint32_t _padding1;
+    uint64_t pWaitSemaphores;
+    uint32_t swapchainCount;
+    uint32_t _padding2;
+    uint64_t pSwapchains;
+    uint64_t pImageIndices;
+    uint64_t pResults;
+};
+
 struct GuestVkImageCreateInfo {
     VkStructureType sType;
     uint32_t _padding0;
@@ -234,6 +273,8 @@ static_assert(sizeof(GuestVkMappedMemoryRange) == 40);
 static_assert(sizeof(GuestVkMemoryMapInfo) == 48);
 static_assert(sizeof(GuestVkMemoryUnmapInfo) == 32);
 static_assert(sizeof(GuestVkBufferCreateInfo) == 56);
+static_assert(sizeof(GuestVkSwapchainCreateInfoKHR) == 104);
+static_assert(sizeof(GuestVkPresentInfoKHR) == 64);
 static_assert(sizeof(GuestVkImageCreateInfo) == 88);
 static_assert(sizeof(GuestVkImageViewCreateInfo) == 80);
 static_assert(sizeof(GuestVkSamplerCreateInfo) == 80);
