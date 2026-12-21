@@ -15,6 +15,7 @@
 #include <ctime>
 #include <deque>
 #include <mutex>
+#include <memory>
 #include <thread>
 #include <vector>
 
@@ -72,25 +73,33 @@ std::mutex g_out_mix_lock;
 AudioMixRing g_out_mix;
 bool renderer_running();
 
-void release(void* ctx) {
+struct AudioCompletion {
+    uint64_t guest_buffer;
+    std::vector<int16_t> owned_samples;
+};
+
+void release_guest(uint64_t address) {
     std::lock_guard lk(g_out.lock);
     g_out_played++;
-    g_out.released.push_back(reinterpret_cast<uint64_t>(ctx));
+    g_out.released.push_back(address);
     g_out.event->signaled = true;
     notify_all();
     g_out.cv.notify_all();
 }
 
-// The platform device has one completion callback: AudioOut buffers are guest addresses, the renderer's blocks
-// live in g_render (below) and go back to its free list.
+// The platform device has one completion callback: renderer blocks are host-owned; direct AudioOut buffers carry
+// their 64-bit guest address in an owned host callback object.
 void render_block_done(void* ctx);
 bool render_owns(void* ctx);
 
 void device_done(void* ctx) {
-    if (render_owns(ctx))
+    if (render_owns(ctx)) {
         render_block_done(ctx);
-    else
-        release(ctx);
+        return;
+    }
+    auto* completion = static_cast<AudioCompletion*>(ctx);
+    release_guest(completion->guest_buffer);
+    delete completion;
 }
 
 bool device_open() {
@@ -106,7 +115,7 @@ void player() {
     using clock = std::chrono::steady_clock;
     auto next = clock::now();
     for (;;) {
-        uint64_t buf = 0, size = 0;
+        uint64_t buf = 0, size = 0, data_address = 0;
         {
             std::unique_lock lk(g_out.lock);
             auto ready = [&] {
@@ -118,45 +127,67 @@ void player() {
             if (!ready()) continue;
             buf = g_out.queued.front();
             g_out.queued.pop_front();
-            size = as<AudioOutBuffer>(buf)->size;
+            const auto* info = as<AudioOutBuffer>(buf);
+            size = info->size;
+            data_address = info->data.address;
         }
         bool mix = renderer_running();
         if (mix) {
+#if defined(__EMSCRIPTEN__)
+            if (size & 1) fatal("unaligned AudioOut sample buffer");
+            std::vector<int16_t> pcm_copy(static_cast<size_t>(size / 2));
+            if (!wasm::read_guest_memory(data_address, pcm_copy.data(), static_cast<size_t>(size)))
+                fatal("AudioOut sample buffer is not committed guest memory");
+            const int16_t* pcm = pcm_copy.data();
+#else
             const int16_t* pcm = as<AudioOutBuffer>(buf)->data;
+#endif
             std::lock_guard lk(g_out_mix_lock);
             for (uint64_t k = 0; k < size / 2; k++) g_out_mix.push(int16_t(float(pcm[k]) * g_out_volume));
         }
         if (!mix && device) {
-            const void* send = as<AudioOutBuffer>(buf)->data;
-            size_t send_size = size;
+            auto completion = std::make_unique<AudioCompletion>();
+            completion->guest_buffer = buf;
+            const void* send = nullptr;
+            size_t send_size = static_cast<size_t>(size);
+#if defined(__EMSCRIPTEN__)
+            if (size & 1) fatal("unaligned AudioOut sample buffer");
+            completion->owned_samples.resize(static_cast<size_t>(size / 2));
+            if (!wasm::read_guest_memory(data_address, completion->owned_samples.data(), send_size))
+                fatal("AudioOut sample buffer is not committed guest memory");
+            send = completion->owned_samples.data();
+#else
+            send = as<AudioOutBuffer>(buf)->data;
+#endif
             if (active_output_channels() == 6) {  // the game's AudioOut buffer is stereo; the device is 6ch
                 const int16_t* src = static_cast<const int16_t*>(send);
                 size_t frames = size / 4;
-                // Reuse allocations; direct AudioOut keeps at most kMaxInFlight buffers queued.
                 static std::array<std::vector<int16_t>, 32> g_upmix;
                 static size_t next_upmix = 0;
                 auto& block = g_upmix[next_upmix];
                 block.resize(frames * 6);
                 for (size_t s = 0; s < frames; s++) {
                     int16_t l = src[2 * s], r = src[2 * s + 1];
-                    block[s * 6 + 0] = l;                         // FL
-                    block[s * 6 + 1] = r;                         // FR
-                    block[s * 6 + 2] = int16_t((int32_t(l) + r) / 2);  // FC
-                    block[s * 6 + 3] = 0;                         // LFE
-                    block[s * 6 + 4] = l;                         // RL
-                    block[s * 6 + 5] = r;                         // RR
+                    block[s * 6 + 0] = l;
+                    block[s * 6 + 1] = r;
+                    block[s * 6 + 2] = int16_t((int32_t(l) + r) / 2);
+                    block[s * 6 + 3] = 0;
+                    block[s * 6 + 4] = l;
+                    block[s * 6 + 5] = r;
                 }
                 send = block.data();
                 send_size = block.size() * sizeof(int16_t);
                 next_upmix = (next_upmix + 1) % g_upmix.size();
             }
-            if (plat::audio_submit(send, send_size, reinterpret_cast<void*>(buf)))
+            if (plat::audio_submit(send, send_size, completion.get())) {
+                completion.release();
                 continue;
+            }
         }
         next = std::max(next, clock::now() - std::chrono::milliseconds(50));
         next += std::chrono::microseconds(size * 1000000 / kBytesPerSecond);
         std::this_thread::sleep_until(next);
-        release(reinterpret_cast<void*>(buf));
+        release_guest(buf);
     }
 }
 
