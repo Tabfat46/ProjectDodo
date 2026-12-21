@@ -2,11 +2,11 @@ use naga::{
     back::wgsl,
     front::spv,
     valid::{Capabilities, ValidationFlags, Validator},
-    AddressSpace, Binding, ImageClass, ImageDimension, ResourceBinding, ScalarKind, ShaderStage,
+    AddressSpace, ImageClass, ImageDimension, ResourceBinding, ScalarKind, ShaderStage,
     StorageAccess, TypeInner,
 };
 use serde::{Deserialize, Serialize};
-use std::{mem, slice};
+use std::slice;
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
