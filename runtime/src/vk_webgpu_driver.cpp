@@ -387,7 +387,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements2(VkDevice device,
 
 VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements2KHR(VkDevice device,
     const VkBufferMemoryRequirementsInfo2* info, VkMemoryRequirements2* requirements) {
-    nx::vk_webgpu::nx::vk_webgpu::vkGetBufferMemoryRequirements2(device, info, requirements);
+    nx::vk_webgpu::vkGetBufferMemoryRequirements2(device, info, requirements);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory(VkDevice, VkBuffer buffer_handle,
