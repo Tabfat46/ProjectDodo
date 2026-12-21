@@ -1,9 +1,15 @@
 #include "vk_webgpu_driver.h"
+#include "vk_webgpu_protocol.h"
 #include "wasm_guest_memory.h"
 
 #include <cassert>
 #include <cstdint>
 #include <iostream>
+
+namespace nx::vk_webgpu {
+// The native memory test exercises allocation/mapping, not the browser message transport.
+void send_oneway(const std::string&, const uint8_t*, size_t) {}
+}
 
 int main() {
     constexpr uint64_t base = 0x1000000000ull;
