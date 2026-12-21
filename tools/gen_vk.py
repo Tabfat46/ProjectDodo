@@ -33,7 +33,9 @@ POINTER_ONLY = {"vkGetPhysicalDeviceQueueFamilyProperties", "vkGetPhysicalDevice
                 "vkMapMemory", "vkUnmapMemory", "vkFlushMappedMemoryRanges", "vkInvalidateMappedMemoryRanges",
                 "vkMapMemory2", "vkMapMemory2KHR", "vkUnmapMemory2", "vkUnmapMemory2KHR",
                 "vkAllocateMemory", "vkCreateBuffer", "vkBindBufferMemory2", "vkBindBufferMemory2KHR",
-                "vkGetBufferMemoryRequirements2", "vkGetBufferMemoryRequirements2KHR"}
+                "vkGetBufferMemoryRequirements2", "vkGetBufferMemoryRequirements2KHR",
+                "vkCreateImage", "vkCreateImageView", "vkCreateSampler", "vkCreateShaderModule",
+                "vkBindImageMemory2", "vkBindImageMemory2KHR", "vkGetImageMemoryRequirements2", "vkGetImageMemoryRequirements2KHR"}
 PLATFORMS = {None, "win32", "vi", "android"}
 FLOAT_TYPES = {"float", "double"}
 
