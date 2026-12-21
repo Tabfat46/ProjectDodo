@@ -231,11 +231,12 @@ uint64_t guest_strlen(uint64_t address) {
     std::array<uint8_t, 4096> buffer{};
     uint64_t length = 0;
     for (;;) {
-        if (!wasm::read_guest_memory(address + length, buffer.data(), buffer.size()))
+        const size_t count = std::min<size_t>(buffer.size(), 0x1000 - size_t((address + length) & 0xFFF));
+        if (!wasm::read_guest_memory(address + length, buffer.data(), count))
             fatal("guest strlen touched uncommitted memory");
-        const void* end = std::memchr(buffer.data(), 0, buffer.size());
-        if (end) return length + static_cast<const uint8_t*>(end) - buffer.data();
-        length += buffer.size();
+        const void* end = std::memchr(buffer.data(), 0, count);
+        if (end) return length + size_t(static_cast<const uint8_t*>(end) - buffer.data());
+        length += count;
     }
 }
 #endif
