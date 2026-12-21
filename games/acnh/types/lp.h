@@ -109,7 +109,7 @@ struct FocusNavigator {
     sead::OffsetList nodes;  // of FocusNode, by list_node
     uint32_t cursor_count;
     uint8_t _pad_1c[0x4];
-    nx::GuestPointer<FocusCursor*> cursors;  // one per player
+    nx::GuestPointer<nx::GuestPointer<FocusCursor>> cursors;  // one per player
     float area_min[2];  // the area a wrapping move crosses, in layout units: -640, -360 to 640, 360
     float area_max[2];
     float diagonal[2];  // x and y of a diagonal move's direction: the area's diagonal
