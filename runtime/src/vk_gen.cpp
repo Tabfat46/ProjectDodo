@@ -57,9 +57,6 @@ NX_HLE("vkAllocateDescriptorSets", w_vkAllocateDescriptorSets);
 
 
 PFN_vkAllocateMemory p_vkAllocateMemory = nullptr;
-static void w_vkAllocateMemory(CPU& c) { c.x[0] = ret_u64(p_vkAllocateMemory(arg<VkDevice>(c.x[0]), arg<const VkMemoryAllocateInfo*>(c.x[1]), nullptr, arg<VkDeviceMemory*>(c.x[3]))); }
-NX_HLE("vkAllocateMemory", w_vkAllocateMemory);
-
 
 
 PFN_vkAntiLagUpdateAMD p_vkAntiLagUpdateAMD = nullptr;
@@ -87,15 +84,9 @@ NX_HLE("vkBindBufferMemory", w_vkBindBufferMemory);
 
 
 PFN_vkBindBufferMemory2 p_vkBindBufferMemory2 = nullptr;
-static void w_vkBindBufferMemory2(CPU& c) { c.x[0] = ret_u64(p_vkBindBufferMemory2(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]), arg<const VkBindBufferMemoryInfo*>(c.x[2]))); }
-NX_HLE("vkBindBufferMemory2", w_vkBindBufferMemory2);
-
 
 
 PFN_vkBindBufferMemory2KHR p_vkBindBufferMemory2KHR = nullptr;
-static void w_vkBindBufferMemory2KHR(CPU& c) { c.x[0] = ret_u64(p_vkBindBufferMemory2KHR(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]), arg<const VkBindBufferMemoryInfo*>(c.x[2]))); }
-NX_HLE("vkBindBufferMemory2KHR", w_vkBindBufferMemory2KHR);
-
 
 
 PFN_vkBindDataGraphPipelineSessionMemoryARM p_vkBindDataGraphPipelineSessionMemoryARM = nullptr;
@@ -2109,9 +2100,6 @@ NX_HLE("vkCreateAndroidSurfaceKHR", w_vkCreateAndroidSurfaceKHR);
 
 
 PFN_vkCreateBuffer p_vkCreateBuffer = nullptr;
-static void w_vkCreateBuffer(CPU& c) { c.x[0] = ret_u64(p_vkCreateBuffer(arg<VkDevice>(c.x[0]), arg<const VkBufferCreateInfo*>(c.x[1]), nullptr, arg<VkBuffer*>(c.x[3]))); }
-NX_HLE("vkCreateBuffer", w_vkCreateBuffer);
-
 
 
 PFN_vkCreateBufferView p_vkCreateBufferView = nullptr;
@@ -2886,15 +2874,9 @@ NX_HLE("vkGetBufferMemoryRequirements", w_vkGetBufferMemoryRequirements);
 
 
 PFN_vkGetBufferMemoryRequirements2 p_vkGetBufferMemoryRequirements2 = nullptr;
-static void w_vkGetBufferMemoryRequirements2(CPU& c) { p_vkGetBufferMemoryRequirements2(arg<VkDevice>(c.x[0]), arg<const VkBufferMemoryRequirementsInfo2*>(c.x[1]), arg<VkMemoryRequirements2*>(c.x[2])); }
-NX_HLE("vkGetBufferMemoryRequirements2", w_vkGetBufferMemoryRequirements2);
-
 
 
 PFN_vkGetBufferMemoryRequirements2KHR p_vkGetBufferMemoryRequirements2KHR = nullptr;
-static void w_vkGetBufferMemoryRequirements2KHR(CPU& c) { p_vkGetBufferMemoryRequirements2KHR(arg<VkDevice>(c.x[0]), arg<const VkBufferMemoryRequirementsInfo2*>(c.x[1]), arg<VkMemoryRequirements2*>(c.x[2])); }
-NX_HLE("vkGetBufferMemoryRequirements2KHR", w_vkGetBufferMemoryRequirements2KHR);
-
 
 
 PFN_vkGetBufferOpaqueCaptureAddress p_vkGetBufferOpaqueCaptureAddress = nullptr;
