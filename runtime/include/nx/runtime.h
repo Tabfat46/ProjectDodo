@@ -48,6 +48,8 @@ constexpr uint64_t kStackBase = kGuestShift + 0x6800000000ull;
 // Kept below 0x70_0000_0000: Android (39-bit address space) maps the process's own libraries and heap up there.
 constexpr uint64_t kKernelBase = kGuestShift + 0x6A00000000ull;
 constexpr uint64_t kThunkBase = kGuestShift + 0x6F00000000ull;
+constexpr uint64_t kVulkanMemoryBase = kGuestShift + 0x7000000000ull;
+constexpr uint64_t kVulkanMemorySize = 0x0FF0000000ull;  // host-visible Vulkan memory mappings; kept out of guest allocators
 // kKernelBase: TLS pages, main thread stack (memory we hand out). kThunkBase: HLE function addresses (never mapped).
 
 void memory_init();
