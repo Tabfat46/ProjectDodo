@@ -30,7 +30,7 @@ public:
     void* write_pointer(uint64_t address, size_t size);
     bool range_dirty(uint64_t address, size_t size) const;
     void clear_dirty(uint64_t address, size_t size);
-    bool contains(uint64_t address, size_t size = 1) const;
+    bool contains(uint64_t address, uint64_t size = 1) const;
     uint64_t resident_bytes() const;
 
 private:
