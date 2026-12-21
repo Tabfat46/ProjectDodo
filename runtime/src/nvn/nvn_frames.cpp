@@ -42,6 +42,10 @@
 #include "nvn_vk.h"
 #include "platform.h"
 
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
+
 namespace nx::nvn {
 
 using namespace nx::vk;
@@ -323,7 +327,14 @@ void write_back_before_read(const uint8_t* p, uint64_t size, const char* why) {
 // The game's CPU about to read guest bytes a late write-back fills (the JPEG encoder's pixels, hle_jpeg.cpp): those
 // submits are retired now, under the GPU lock (as the replay thread retires them), so the bytes are in guest memory.
 // The submits must have been replayed already (wait_submits_so_far, worker_finish). True when it waited.
-bool cpu_read_after_write_backs(const uint8_t* p, uint64_t size) {
+bool cpu_read_after_write_backs(uint64_t guest_address, uint64_t size) {
+#if defined(__EMSCRIPTEN__)
+    if (size > std::numeric_limits<size_t>::max()) return false;
+    const auto* p = static_cast<const uint8_t*>(wasm::guest_memory_pointer(guest_address, static_cast<size_t>(size)));
+#else
+    const auto* p = reinterpret_cast<const uint8_t*>(guest_address);
+#endif
+    if (!p) return false;
     std::lock_guard lk(gpu_lock());
     uint64_t serial = 0;
     for (const LateRange& r : g_late)
