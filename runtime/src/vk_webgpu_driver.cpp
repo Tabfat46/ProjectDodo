@@ -308,7 +308,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory2(VkDevice device, uint32_t cou
                                                     const VkBindBufferMemoryInfo* infos) {
     if (count && !infos) return VK_ERROR_INITIALIZATION_FAILED;
     for (uint32_t i = 0; i < count; ++i) {
-        const VkResult result = vkBindBufferMemory(device, infos[i].buffer, infos[i].memory, infos[i].memoryOffset);
+        const VkResult result = nx::vk_webgpu::vkBindBufferMemory(device, infos[i].buffer, infos[i].memory, infos[i].memoryOffset);
         if (result != VK_SUCCESS) return result;
     }
     return VK_SUCCESS;
@@ -316,7 +316,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory2(VkDevice device, uint32_t cou
 
 VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory2KHR(VkDevice device, uint32_t count,
                                                        const VkBindBufferMemoryInfo* infos) {
-    return vkBindBufferMemory2(device, count, infos);
+    return nx::vk_webgpu::vkBindBufferMemory2(device, count, infos);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkAllocateMemory(VkDevice, const VkMemoryAllocateInfo* info,
@@ -376,7 +376,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory2(VkDevice, const VkMemoryMapInfo* inf
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory2KHR(VkDevice device, const VkMemoryMapInfo* info, void** data) {
-    return vkMapMemory2(device, info, data);
+    return nx::vk_webgpu::vkMapMemory2(device, info, data);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkUnmapMemory2(VkDevice, const VkMemoryUnmapInfo* info) {
@@ -386,7 +386,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkUnmapMemory2(VkDevice, const VkMemoryUnmapInfo*
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkUnmapMemory2KHR(VkDevice device, const VkMemoryUnmapInfo* info) {
-    return vkUnmapMemory2(device, info);
+    return nx::vk_webgpu::vkUnmapMemory2(device, info);
 }
 
 }  // namespace nx::vk_webgpu
