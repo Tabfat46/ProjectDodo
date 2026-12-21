@@ -203,7 +203,7 @@ NX_INLINE T atomic_fetch_add(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_fetch_and(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    auto* p = static_cast<T*>(wasm_guest_write_pointer(a, sizeof(T))); if (!p) __builtin_trap();
     return __atomic_fetch_and(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_fetch_and(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
@@ -212,7 +212,7 @@ NX_INLINE T atomic_fetch_and(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_fetch_xor(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    auto* p = static_cast<T*>(wasm_guest_write_pointer(a, sizeof(T))); if (!p) __builtin_trap();
     return __atomic_fetch_xor(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_fetch_xor(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
@@ -221,7 +221,7 @@ NX_INLINE T atomic_fetch_xor(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_fetch_or(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    auto* p = static_cast<T*>(wasm_guest_write_pointer(a, sizeof(T))); if (!p) __builtin_trap();
     return __atomic_fetch_or(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_fetch_or(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
@@ -230,7 +230,7 @@ NX_INLINE T atomic_fetch_or(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_exchange(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    auto* p = static_cast<T*>(wasm_guest_write_pointer(a, sizeof(T))); if (!p) __builtin_trap();
     return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_exchange_n(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
