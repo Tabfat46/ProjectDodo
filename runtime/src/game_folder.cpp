@@ -9,7 +9,9 @@
 #include <filesystem>
 #include <string>
 
+#if !defined(NX_WEB)
 #include <SDL3/SDL.h>
+#endif
 
 #include <nx/game.h>
 #include <nx/runtime.h>
@@ -152,11 +154,15 @@ bool load_game_or_explain() {
           "your game there, from the ExeFS and RomFS you extracted from your own copy with your emulator (a folder "
           "prepared before: Prepare again, with this computer ticked).\n\n" + why;
     nx::log("platform: %s", why.c_str());
+#if defined(NX_WEB)
+    show_fatal(msg.c_str());
+#else
     const SDL_MessageBoxButtonData buttons[] = {{SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Discord"},
                                                 {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Close"}};
     const SDL_MessageBoxData box = {SDL_MESSAGEBOX_ERROR, nullptr, NX_PRODUCT_NAME, msg.c_str(), 2, buttons, nullptr};
     int pressed = 0;
     if (SDL_ShowMessageBox(&box, &pressed) && pressed == 1) SDL_OpenURL("https://discord.gg/VJW9Dtdu7a");
+#endif
     return false;
 }
 
