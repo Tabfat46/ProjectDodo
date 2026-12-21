@@ -65,7 +65,7 @@ jobs:
       - name: Compile runtime guest-memory consumers for wasm32
         run: |
           for source in memory loader svc_process ipc hle_audio; do
-            em++ -std=c++20 -O2 -pthread -Iruntime/include -Iruntime/src \
+            em++ -std=c++20 -O2 -pthread -Iruntime/include -Iruntime/src -Imodkit/include \
               -c "runtime/src/$source.cpp" -o "/tmp/$source.o"
           done
           for source in hle_fs hle_net hle_hostnet hle_jpeg; do
@@ -73,4 +73,4 @@ jobs:
               -c "runtime/src/$source.cpp" -o "/tmp/$source.o"
           done
           em++ -std=c++20 -O2 -pthread -DNX_NO_VPX -DNX_NO_VORBIS \
-            -Iruntime/include -Iruntime/src -c runtime/src/hle_movie.cpp -o /tmp/hle_movie.o
+            -Iruntime/include -Iruntime/src -Imodkit/include -c runtime/src/hle_movie.cpp -o /tmp/hle_movie.o
