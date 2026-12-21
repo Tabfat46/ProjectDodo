@@ -42,9 +42,9 @@ struct Lfnt {
     uint8_t _unk_00[0x10];
     uint64_t data;  // the font file as loaded (LoadFont's data)
     uint8_t _unk_18[0x20];
-    Ttf* ttf;
+    nx::GuestPointer<Ttf> ttf;
     uint8_t _unk_40[0x10];
-    Lfnt* next;     // the server's list of loaded fonts
+    nx::GuestPointer<Lfnt> next;     // the server's list of loaded fonts
 };
 static_assert(offsetof(Lfnt, data) == 0x10);
 static_assert(offsetof(Lfnt, ttf) == 0x38);
@@ -67,17 +67,17 @@ static_assert(offsetof(Ttf, loca) == 0x90);
 
 // A font at one size (SFNT): the glyph cache's entries belong to one (delete_fs_cache sdk 0x710037f9e0).
 struct Sfnt {
-    Lfnt* lfnt;
+    nx::GuestPointer<Lfnt> lfnt;
     uint8_t _unk_08[0x118];
-    Sfnt* next;
+    nx::GuestPointer<Sfnt> next;
 };
 static_assert(offsetof(Sfnt, next) == 0x120);
 
 // The engine's fonts (FS+0x80): sfnt list and lfnt list (kill_fntset sdk 0x71003ae6a0).
 struct Server {
     uint8_t _unk_00[0x8];
-    Sfnt* sfnts;
-    Lfnt* lfnts;
+    nx::GuestPointer<Sfnt> sfnts;
+    nx::GuestPointer<Lfnt> lfnts;
 };
 static_assert(offsetof(Server, sfnts) == 0x08);
 static_assert(offsetof(Server, lfnts) == 0x10);
@@ -87,7 +87,7 @@ struct Engine {
     uint8_t _unk_00[0x48];
     int32_t error;   // FS_get_error; delete_fs_cache sets 0x262 when an entry is still held
     uint8_t _unk_4c[0x34];
-    Server* server;
+    nx::GuestPointer<Server> server;
     uint8_t _unk_88[0x30];
 };
 static_assert(offsetof(Engine, error) == 0x48);
