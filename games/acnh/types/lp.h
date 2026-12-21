@@ -20,10 +20,10 @@ static_assert(sizeof(KeyDelegate) == 0x28);
 
 // A pane, or a group of them, looked up by name in a layout
 struct PaneAccessor {
-    const uint64_t* vtable;
-    void* target;  // by *functions: 1 to 10 the nn::ui2d::Pane, by its class; 11 a PaneGroup; 0 none
-    void* layout;
-    const uint32_t* functions;  // what is done to the target goes through it
+    nx::GuestPointer<const uint64_t> vtable;
+    nx::GuestPointer<void> target;  // by *functions: 1 to 10 the nn::ui2d::Pane, by its class; 11 a PaneGroup; 0 none
+    nx::GuestPointer<void> layout;
+    nx::GuestPointer<const uint32_t> functions;  // what is done to the target goes through it
 };
 static_assert(offsetof(PaneAccessor, target) == 0x8);
 static_assert(offsetof(PaneAccessor, functions) == 0x18);
@@ -32,8 +32,8 @@ static_assert(offsetof(PaneAccessor, functions) == 0x18);
 struct PaneGroup {
     struct Entry {
         sead::ListNode list_node;
-        nn::ui2d::Pane* pane;
-        const uint32_t* functions;
+        nx::GuestPointer<nn::ui2d::Pane> pane;
+        nx::GuestPointer<const uint32_t> functions;
     };
 
     sead::OffsetList panes;
@@ -43,17 +43,17 @@ static_assert(offsetof(PaneGroup::Entry, pane) == 0x10);
 // A focusable item of a list (one per item; the item's +0x218 points to it). The game's ItemCursorTarget, or the
 // DisplayCursorTarget that adds display_pane_accessor
 struct FocusNode {
-    const uint64_t* vtable;  // [3] its update: the navigator runs it on every node before taking the input
+    nx::GuestPointer<const uint64_t> vtable;  // [3] its update: the navigator runs it on every node before taking the input
     sead::ListNode list_node;  // in its navigator's nodes
-    FocusNavigator* navigator;  // the one whose list holds it; links to nodes of other navigators are not followed
+    nx::GuestPointer<FocusNavigator> navigator;  // the one whose list holds it; links to nodes of other navigators are not followed
 
     // Invoked with (0, event) as the node takes the focus, (1, event) as it leaves it; event: {node, u32 player, u32,
     // the input or null}. The object of [0] is the node's item, as NX_TRACE_TOUCH logs it
     sead::Delegate focus_delegates[2];
 
     KeyDelegate key_delegates[4][32];  // by key event (trigger, release, repeat, hold) and button, while focused
-    FocusNode* links[4];  // up, down, left, right
-    FocusNode* links_extra[4];
+    nx::GuestPointer<FocusNode> links[4];  // up, down, left, right
+    nx::GuestPointer<FocusNode> links_extra[4];
 
     // Its pane's rectangle (main+3c49f4c: the pane's global matrix applied to its local rectangle) in layout units:
     // 1920x1080, origin at the centre, y up
@@ -67,10 +67,10 @@ struct FocusNode {
     bool consume_all;
 
     uint8_t _pad_14b9[0x7];
-    PaneAccessor* pane_accessor;  // of the pane its rectangle and hit test come from, found by the item's name for it
+    nx::GuestPointer<PaneAccessor> pane_accessor;  // of the pane its rectangle and hit test come from, found by the item's name for it
 
     // Of the pane the cursor is shown at: looked up by the item's second name, or pane_accessor's when that finds none
-    PaneAccessor* display_pane_accessor;
+    nx::GuestPointer<PaneAccessor> display_pane_accessor;
 };
 static_assert(offsetof(FocusNode, list_node) == 0x8);
 static_assert(offsetof(FocusNode, navigator) == 0x18);
@@ -89,7 +89,7 @@ struct FocusCursor {
     uint32_t player;
     float pos[2];  // where the cursor is drawn: its node's centre
     uint8_t _pad_c[0x4];
-    FocusNode* node;
+    nx::GuestPointer<FocusNode> node;
     int32_t key_states[32];  // by button
     int32_t direction_state;
     int32_t key_repeat_counts[32];
@@ -109,7 +109,7 @@ struct FocusNavigator {
     sead::OffsetList nodes;  // of FocusNode, by list_node
     uint32_t cursor_count;
     uint8_t _pad_1c[0x4];
-    FocusCursor** cursors;  // one per player
+    nx::GuestPointer<FocusCursor*> cursors;  // one per player
     float area_min[2];  // the area a wrapping move crosses, in layout units: -640, -360 to 640, 360
     float area_max[2];
     float diagonal[2];  // x and y of a diagonal move's direction: the area's diagonal
@@ -145,7 +145,7 @@ struct KeyHandler {
     bool consume_key;
     bool consume_all;
     uint8_t _pad_bf;
-    void* anim_tag;
+    nx::GuestPointer<void> anim_tag;
 };
 static_assert(offsetof(KeyHandler, player) == 0x10);
 static_assert(offsetof(KeyHandler, event_delegates) == 0x18);
@@ -155,7 +155,7 @@ static_assert(offsetof(KeyHandler, anim_tag) == 0xc0);
 static_assert(sizeof(KeyHandler) == 0xc8);
 
 struct FocusEvent {
-    FocusNode* node;
+    nx::GuestPointer<FocusNode> node;
     uint64_t player;
     uint64_t _unk_10;
 };
