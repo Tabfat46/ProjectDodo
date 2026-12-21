@@ -17,6 +17,13 @@
 namespace nx::vk_webgpu {
 
 namespace {
+struct PhysicalDevice;
+struct Instance { PhysicalDevice* physical = nullptr; };
+struct PhysicalDevice { Instance* instance = nullptr; };
+struct Queue;
+struct Device { PhysicalDevice* physical = nullptr; Queue* queue = nullptr; };
+struct Queue { Device* device = nullptr; };
+
 struct DeviceMemory {
     VkDeviceSize size = 0;
     VkMemoryPropertyFlags properties = 0;
@@ -61,6 +68,10 @@ struct Sampler { uint32_t id = 0; };
 struct ShaderModule { uint32_t id = 0; };
 
 std::mutex g_driver_mutex;
+std::vector<Instance*> g_instances;
+std::vector<PhysicalDevice*> g_physical_devices;
+std::vector<Device*> g_devices;
+std::vector<Queue*> g_queues;
 std::vector<Buffer*> g_buffers;
 std::vector<Image*> g_images;
 std::vector<ImageView*> g_image_views;
@@ -82,6 +93,10 @@ Object* get_object(Handle handle) {
     else return reinterpret_cast<Object*>(static_cast<uintptr_t>(handle));
 }
 
+Instance* get_instance(VkInstance handle) { return get_object<Instance>(handle); }
+PhysicalDevice* get_physical_device(VkPhysicalDevice handle) { return get_object<PhysicalDevice>(handle); }
+Device* get_device(VkDevice handle) { return get_object<Device>(handle); }
+Queue* get_queue(VkQueue handle) { return get_object<Queue>(handle); }
 DeviceMemory* get_memory(VkDeviceMemory handle) { return get_object<DeviceMemory>(handle); }
 Buffer* get_buffer(VkBuffer handle) { return get_object<Buffer>(handle); }
 Image* get_image(VkImage handle) { return get_object<Image>(handle); }
