@@ -957,7 +957,9 @@ if(NX_GAME STREQUAL "acnh")
         "acnh/types-3.0.3=${CMAKE_SOURCE_DIR}/modkit/games/acnh/types-3.0.3.luau")
 endif()
 
-target_link_libraries(${NX_GAME} PRIVATE nx_save_storage)
+if(NOT EMSCRIPTEN)
+    target_link_libraries(${NX_GAME} PRIVATE nx_save_storage)
+endif()
 
 if(EMSCRIPTEN)
     add_custom_target(${NX_GAME}_web_compile DEPENDS ${NX_GAME} ${NX_GAME_LIBS})
