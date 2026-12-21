@@ -82,7 +82,7 @@ jobs:
             -c runtime/src/hle_jpeg.cpp -o /tmp/hle_jpeg.o
           em++ -std=c++20 -O2 -pthread -DNX_NO_VPX -DNX_NO_VORBIS \
             -I/tmp/Vulkan-Headers/include -Iruntime/include -Iruntime/src -Imodkit/include -c runtime/src/hle_movie.cpp -o /tmp/hle_movie.o
-      - name: Configure and compile the complete browser runtime
+      - name: Configure and compile all browser runtime objects
         run: |
           emcmake cmake -S . -B /tmp/acnh-web-build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DNX_VULKAN_INCLUDE=/tmp/Vulkan-Headers/include -DNX_GAME_FROM_FOLDER=ON -DNX_LAUNCHER=OFF -DNX_TESTS=OFF
