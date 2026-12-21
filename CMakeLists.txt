@@ -708,11 +708,24 @@ endif()
 if(EMSCRIPTEN)
     # Compile the complete runtime and recompiled game modules as wasm32 objects. The final browser executable is
     # deliberately a separate milestone: NVN currently replays through Vulkan, which has no browser implementation.
-    find_path(NX_VULKAN_INCLUDE vulkan/vulkan.h HINTS /usr/include /usr/local/include)
+    find_path(NX_VULKAN_INCLUDE vulkan/vulkan.h HINTS "${NX_VULKAN_SDK}/include" /usr/include /usr/local/include)
     if(NOT NX_VULKAN_INCLUDE)
         message(FATAL_ERROR "Vulkan-Headers are needed to compile the existing NVN interfaces")
     endif()
+    # AArch64 guest Vulkan structs contain 64-bit pointers. Keep Vulkan function prototypes wasm32-native,
+    # but widen pointer/dispatchable-handle fields inside structs so the browser driver sees the guest ABI.
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    set(NX_VULKAN_GUEST_INCLUDE "${CMAKE_BINARY_DIR}/vk_guest_headers")
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/gen_vk_guest_headers.py"
+                --source "${NX_VULKAN_INCLUDE}/vulkan" --output "${NX_VULKAN_GUEST_INCLUDE}/vulkan"
+        RESULT_VARIABLE NX_VULKAN_GUEST_HEADER_RESULT
+    )
+    if(NOT NX_VULKAN_GUEST_HEADER_RESULT EQUAL 0)
+        message(FATAL_ERROR "Failed to generate 64-bit guest-layout Vulkan headers")
+    endif()
     add_library(${NX_GAME} OBJECT ${NX_RUNTIME_SOURCES})
+    target_include_directories(${NX_GAME} BEFORE PRIVATE "${NX_VULKAN_GUEST_INCLUDE}")
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_INCLUDE}")
     target_compile_options(${NX_GAME} PRIVATE -O2 -fvisibility=hidden -ffp-contract=off -pthread -msimd128)
     target_compile_definitions(${NX_GAME} PRIVATE NX_WEB NX_GAME_DYNAMIC NX_GAME_ABI="web" NX_NO_VPX NX_NO_VORBIS)
