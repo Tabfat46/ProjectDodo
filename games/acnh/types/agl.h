@@ -24,7 +24,7 @@ static_assert(offsetof(TextureData, texture_id) == 0x50);
 // The DepthOfField draw's third argument (x27 there): the scene it blurs.
 struct DepthOfFieldInput {
     uint8_t _unk_0[0x8];
-    TextureData* color;  // the full-size scene colour (main+3836570)
+    nx::GuestPointer<TextureData> color;  // the full-size scene colour (main+3836570)
 };
 static_assert(offsetof(DepthOfFieldInput, color) == 0x8);
 
@@ -61,7 +61,7 @@ static_assert(offsetof(PostEffectsConfig, filter_aa) == 0x990);
 // The 3D layer's post effects (setup main+3937090, draw main+3939550).
 struct PostEffects {
     uint8_t _unk_0[0x8];
-    PostEffectsConfig* config;
+    nx::GuestPointer<PostEffectsConfig> config;
     uint8_t _unk_10[0x498];
     FilterAA aa;
 };
@@ -74,8 +74,8 @@ namespace agl::lyr {
 
 struct Layer {
     uint8_t _unk_0[0x78];
-    sead::LookAtCamera* camera;
-    sead::PerspectiveProjection* projection;  // a 3D layer's; the 2D ones' is not one
+    nx::GuestPointer<sead::LookAtCamera> camera;
+    nx::GuestPointer<sead::PerspectiveProjection> projection;  // a 3D layer's; the 2D ones' is not one
 };
 static_assert(offsetof(Layer, projection) == 0x80);
 
