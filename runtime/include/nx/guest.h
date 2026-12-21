@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 #if !defined(__EMSCRIPTEN__)
 static_assert(sizeof(void*) == 8, "guest structures hold 64-bit pointers");
@@ -35,7 +36,20 @@ struct GuestPtr {
     uint64_t address = 0;
     constexpr GuestPtr() = default;
     constexpr GuestPtr(uint64_t guest_address) : address(guest_address) {}
-    T* get() const { return address ? as<T>(address) : nullptr; }
+    template <typename U>
+    GuestPtr(U* host_pointer) : address(reinterpret_cast<uintptr_t>(host_pointer)) {}
+    T* get() const {
+        if (!address) return nullptr;
+        if constexpr (std::is_void_v<T>) {
+#if defined(__EMSCRIPTEN__)
+            return static_cast<T*>(wasm_guest_pointer(address, 1));
+#else
+            return reinterpret_cast<T*>(address);
+#endif
+        } else {
+            return as<T>(address);
+        }
+    }
     operator T*() const { return get(); }
     T* operator->() const { return get(); }
     explicit operator uint64_t() const { return address; }
