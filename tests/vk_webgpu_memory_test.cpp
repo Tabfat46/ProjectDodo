@@ -10,6 +10,10 @@
 namespace nx::vk_webgpu {
 // The native memory test exercises allocation/mapping, not the browser message transport.
 void send_oneway(const std::string&, const uint8_t*, size_t) {}
+Message request(const std::string&, const uint8_t*, size_t) { return {}; }
+}
+namespace nx::plat {
+void window_size(uint32_t& width, uint32_t& height) { width = 1280; height = 720; }
 }
 
 int main() {
