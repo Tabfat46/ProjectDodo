@@ -133,6 +133,7 @@ fn binding_kind(space: &AddressSpace, inner: &TypeInner) -> Result<(String, Opti
                     Ok(("storage-texture".into(), Some(dimension_name(*dim, *arrayed)), None, None,
                         Some(storage_format_name(*format)), Some(access_name.into()), None))
                 }
+                ImageClass::External => Err("external textures are not supported by this WebGPU backend".into()),
             },
             TypeInner::BindingArray { .. } => Err("descriptor binding arrays require array-flattening support".into()),
             _ => Err(format!("unsupported handle resource type: {inner:?}")),
