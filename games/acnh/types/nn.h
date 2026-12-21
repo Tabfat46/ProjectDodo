@@ -9,8 +9,8 @@
 namespace nn::util {
 
 struct IntrusiveListNode {
-    IntrusiveListNode* prev;
-    IntrusiveListNode* next;
+    nx::GuestPointer<IntrusiveListNode> prev;
+    nx::GuestPointer<IntrusiveListNode> next;
 };
 
 }  // namespace nn::util
@@ -37,9 +37,9 @@ struct ResExtUserDataList {
 static_assert(sizeof(ResExtUserDataList) == 0xc);
 
 struct Pane {
-    const uint64_t* vtable;
+    nx::GuestPointer<const uint64_t> vtable;
     nn::util::IntrusiveListNode link;  // in its parent's children
-    Pane* parent;
+    nx::GuestPointer<Pane> parent;
     nn::util::IntrusiveListNode children;  // the list's head
     float translate[3];
     float rotate[3];
@@ -63,7 +63,7 @@ struct Pane {
     uint8_t _pad_64[0xc];
     float global_matrix[3][4];  // layout units
     const float (*user_matrix)[4];
-    const ResExtUserDataList* ext_user_data;  // null: none
+    nx::GuestPointer<const ResExtUserDataList> ext_user_data;  // null: none
     char name[25];
     char user_data[9];
     uint8_t _pad_d2[0xe];
