@@ -4,6 +4,7 @@
 //   cache: -> private/user/cache<index>
 //   add-on content (MountAddOnContent) -> private/aoc/<index>
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cctype>
 #include <cerrno>
@@ -32,6 +33,10 @@
 #include "mods.h"
 #include "nookkit.h"
 #include "platform.h"
+
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
 #include "types/fs.h"
 #include "users.h"
 
@@ -185,7 +190,26 @@ std::string utf8(const fs::path& p) {
     return std::string(s.begin(), s.end());
 }
 
-std::string cstr(uint64_t p) { return p ? std::string(reinterpret_cast<const char*>(p)) : std::string(); }
+std::string cstr(uint64_t p) {
+    if (!p) return {};
+#if defined(__EMSCRIPTEN__)
+    std::string result;
+    std::array<char, 256> buffer{};
+    for (uint64_t offset = 0;;) {
+        const size_t count = std::min<size_t>(buffer.size(), 0x1000 - size_t((p + offset) & 0xFFF));
+        if (!wasm::read_guest_memory(p + offset, buffer.data(), count)) fatal("filesystem path points to uncommitted guest memory");
+        const void* end = std::memchr(buffer.data(), 0, count);
+        if (end) {
+            result.append(buffer.data(), static_cast<const char*>(end) - buffer.data());
+            return result;
+        }
+        result.append(buffer.data(), count);
+        offset += count;
+    }
+#else
+    return std::string(reinterpret_cast<const char*>(p));
+#endif
+}
 
 }  // namespace
 std::string glyph_override(const std::string& romfs_path);  // glyphs.cpp
@@ -664,7 +688,20 @@ uint64_t read_at(const File& file, int64_t off, uint64_t buf, uint64_t size) {
         size = std::min<uint64_t>(size, uint64_t(file.size - off));
         off += file.base;
     }
-    uint64_t n = plat::read_at(file.f, off, reinterpret_cast<void*>(buf), size);
+    uint64_t n = 0;
+#if defined(__EMSCRIPTEN__)
+    std::array<uint8_t, 64 * 1024> chunk{};
+    while (n < size) {
+        const size_t count = static_cast<size_t>(std::min<uint64_t>(size - n, chunk.size()));
+        const uint64_t got = plat::read_at(file.f, off + static_cast<int64_t>(n), chunk.data(), count);
+        if (got && !wasm::write_guest_memory(buf + n, chunk.data(), static_cast<size_t>(got)))
+            fatal("filesystem read destination is not committed guest memory");
+        n += got;
+        if (got != count) break;
+    }
+#else
+    n = plat::read_at(file.f, off, reinterpret_cast<void*>(buf), size);
+#endif
     uint64_t ms = (plat::monotonic_ns() - t0) / 1'000'000;
     if (g_trace) log("fs: read %s at %lld size %llu -> %llu", file.path.c_str(), (long long)off, (unsigned long long)size,
                      (unsigned long long)n);
@@ -709,12 +746,25 @@ void WriteFile(CPU& c) {  // (FileHandle, s64 off, const void* buf, size_t size,
     }
     std::lock_guard lk(g_fs);
     plat::fseek64(file->f, int64_t(c.x[1]), SEEK_SET);
-    size_t n = fwrite(reinterpret_cast<const void*>(c.x[2]), 1, c.x[3], file->f);
+    uint64_t n = 0;
+#if defined(__EMSCRIPTEN__)
+    std::array<uint8_t, 64 * 1024> chunk{};
+    while (n < c.x[3]) {
+        const size_t count = static_cast<size_t>(std::min<uint64_t>(c.x[3] - n, chunk.size()));
+        if (!wasm::read_guest_memory(c.x[2] + n, chunk.data(), count))
+            fatal("filesystem write source is not committed guest memory");
+        const size_t wrote = fwrite(chunk.data(), 1, count, file->f);
+        n += wrote;
+        if (wrote != count) break;
+    }
+#else
+    n = fwrite(reinterpret_cast<const void*>(c.x[2]), 1, c.x[3], file->f);
+#endif
     fflush(file->f);  // positional reads bypass the FILE buffer (saves only: rare and small)
     file->written += n;
     if (n != c.x[3])
-        log("fs: save: WriteFile(%s) wrote %zu of %llu bytes (errno %d)", file->path.c_str(), n,
-            (unsigned long long)c.x[3], errno);
+        log("fs: save: WriteFile(%s) wrote %llu of %llu bytes (errno %d)", file->path.c_str(),
+            (unsigned long long)n, (unsigned long long)c.x[3], errno);
     c.x[0] = kOk;
 }
 
