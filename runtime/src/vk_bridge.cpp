@@ -92,6 +92,20 @@ std::string guest_str(uint64_t p) {
 #endif
 }
 
+#if defined(__EMSCRIPTEN__)
+std::vector<std::string> guest_string_array(uint64_t address, uint32_t count) {
+    std::vector<std::string> result;
+    result.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        uint64_t string_address = 0;
+        if (!wasm::read_guest_memory(address + uint64_t(i) * sizeof(uint64_t), &string_address, sizeof(string_address)))
+            fatal("Vulkan guest string-pointer array is not committed memory");
+        result.push_back(guest_str(string_address));
+    }
+    return result;
+}
+#endif
+
 // Guest-callable address for a command we bridge, or 0.
 uint64_t proc_address(const std::string& name, bool host_has) {
     if (kSpecial.count(name) || (host_has && hle_lookup(name.c_str()))) return hle_address(name.c_str());
@@ -139,7 +153,38 @@ void w_vkEnumerateInstanceLayerProperties(CPU& c) {
 void w_vkCreateInstance(CPU& c) {  // (const VkInstanceCreateInfo*, alloc, VkInstance*)
     load_loader();
     game::renderer_start();
-    VkInstanceCreateInfo ci = *reinterpret_cast<const VkInstanceCreateInfo*>(c.x[0]);
+    VkInstanceCreateInfo ci{};
+#if defined(__EMSCRIPTEN__)
+    GuestVkInstanceCreateInfo guest_ci{};
+    if (!wasm::read_guest_memory(c.x[0], &guest_ci, sizeof(guest_ci)))
+        fatal("VkInstanceCreateInfo is not committed guest memory");
+    VkApplicationInfo app{};
+    std::string app_name, engine_name;
+    if (guest_ci.pApplicationInfo) {
+        GuestVkApplicationInfo guest_app{};
+        if (!wasm::read_guest_memory(guest_ci.pApplicationInfo, &guest_app, sizeof(guest_app)))
+            fatal("VkApplicationInfo is not committed guest memory");
+        app.sType = guest_app.sType;
+        app.pNext = nullptr;
+        app_name = guest_str(guest_app.pApplicationName);
+        engine_name = guest_str(guest_app.pEngineName);
+        app.pApplicationName = app_name.empty() ? nullptr : app_name.c_str();
+        app.applicationVersion = guest_app.applicationVersion;
+        app.pEngineName = engine_name.empty() ? nullptr : engine_name.c_str();
+        app.engineVersion = guest_app.engineVersion;
+        app.apiVersion = guest_app.apiVersion;
+        ci.pApplicationInfo = &app;
+    }
+    ci.sType = guest_ci.sType;
+    ci.pNext = nullptr;  // guest callback chains are never passed to the browser driver
+    ci.flags = guest_ci.flags;
+    auto requested_extensions = guest_string_array(guest_ci.ppEnabledExtensionNames, guest_ci.enabledExtensionCount);
+#else
+    ci = *reinterpret_cast<const VkInstanceCreateInfo*>(c.x[0]);
+    std::vector<std::string> requested_extensions;
+    requested_extensions.reserve(ci.enabledExtensionCount);
+    for (uint32_t i = 0; i < ci.enabledExtensionCount; ++i) requested_extensions.emplace_back(ci.ppEnabledExtensionNames[i]);
+#endif
     uint32_t nhave = 0;
     host_enum_inst_ext(nullptr, &nhave, nullptr);
     std::vector<VkExtensionProperties> have(nhave);
@@ -148,8 +193,8 @@ void w_vkCreateInstance(CPU& c) {  // (const VkInstanceCreateInfo*, alloc, VkIns
         return std::any_of(have.begin(), have.end(), [&](const VkExtensionProperties& h) { return std::strcmp(h.extensionName, e) == 0; });
     };
     std::vector<const char*> exts;
-    for (uint32_t k = 0; k < ci.enabledExtensionCount; k++) {
-        const char* e = ci.ppEnabledExtensionNames[k];
+    for (const auto& name : requested_extensions) {
+        const char* e = name.c_str();
         bool ok = std::strcmp(e, VK_NN_VI_SURFACE_EXTENSION_NAME) != 0 && host_has(e);
         log("vkCreateInstance: game wants %s%s", e, ok ? "" : " (not on this host, dropped)");
         if (ok) exts.push_back(e);
@@ -165,8 +210,7 @@ void w_vkCreateInstance(CPU& c) {  // (const VkInstanceCreateInfo*, alloc, VkIns
     ci.ppEnabledExtensionNames = exts.data();
     ci.enabledLayerCount = uint32_t(layers.size());
     ci.ppEnabledLayerNames = layers.data();
-    ci.pNext = nullptr;  // debug messenger infos carry guest callbacks
-    // With validation on, report through a host messenger.
+    ci.pNext = nullptr;
     static VkDebugUtilsMessengerCreateInfoEXT dbg{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
     if (!layers.empty()) {
         add(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
@@ -254,14 +298,57 @@ void w_vkGetPhysicalDeviceQueueFamilyProperties2(CPU& c) {  // (physical, uint32
 
 void w_vkCreateDevice(CPU& c) {  // (physical, const VkDeviceCreateInfo*, alloc, VkDevice*)
     VkPhysicalDevice pd = arg<VkPhysicalDevice>(c.x[0]);
-    VkDeviceCreateInfo ci = *reinterpret_cast<const VkDeviceCreateInfo*>(c.x[1]);
+    VkDeviceCreateInfo ci{};
+    std::vector<VkDeviceQueueCreateInfo> queue_infos;
+    std::vector<std::vector<float>> queue_priorities;
+    VkPhysicalDeviceFeatures enabled_features{};
+#if defined(__EMSCRIPTEN__)
+    GuestVkDeviceCreateInfo guest_ci{};
+    if (!wasm::read_guest_memory(c.x[1], &guest_ci, sizeof(guest_ci)))
+        fatal("VkDeviceCreateInfo is not committed guest memory");
+    ci.sType = guest_ci.sType;
+    ci.pNext = nullptr;  // feature chains are translated separately when supported
+    ci.flags = guest_ci.flags;
+    queue_infos.resize(guest_ci.queueCreateInfoCount);
+    queue_priorities.resize(guest_ci.queueCreateInfoCount);
+    for (uint32_t i = 0; i < guest_ci.queueCreateInfoCount; ++i) {
+        GuestVkDeviceQueueCreateInfo guest_queue{};
+        if (!wasm::read_guest_memory(guest_ci.pQueueCreateInfos + uint64_t(i) * sizeof(guest_queue),
+                                     &guest_queue, sizeof(guest_queue)))
+            fatal("VkDeviceQueueCreateInfo array is not committed guest memory");
+        auto& host_queue = queue_infos[i];
+        host_queue.sType = guest_queue.sType;
+        host_queue.pNext = nullptr;
+        host_queue.flags = guest_queue.flags;
+        host_queue.queueFamilyIndex = guest_queue.queueFamilyIndex;
+        host_queue.queueCount = guest_queue.queueCount;
+        queue_priorities[i].resize(guest_queue.queueCount);
+        if (guest_queue.queueCount && !wasm::read_guest_memory(guest_queue.pQueuePriorities,
+                queue_priorities[i].data(), queue_priorities[i].size() * sizeof(float)))
+            fatal("VkDeviceQueueCreateInfo priorities are not committed guest memory");
+        host_queue.pQueuePriorities = queue_priorities[i].empty() ? nullptr : queue_priorities[i].data();
+    }
+    ci.queueCreateInfoCount = static_cast<uint32_t>(queue_infos.size());
+    ci.pQueueCreateInfos = queue_infos.empty() ? nullptr : queue_infos.data();
+    if (guest_ci.pEnabledFeatures) {
+        if (!wasm::read_guest_memory(guest_ci.pEnabledFeatures, &enabled_features, sizeof(enabled_features)))
+            fatal("VkPhysicalDeviceFeatures is not committed guest memory");
+        ci.pEnabledFeatures = &enabled_features;
+    }
+    auto requested_extensions = guest_string_array(guest_ci.ppEnabledExtensionNames, guest_ci.enabledExtensionCount);
+#else
+    ci = *reinterpret_cast<const VkDeviceCreateInfo*>(c.x[1]);
+    std::vector<std::string> requested_extensions;
+    requested_extensions.reserve(ci.enabledExtensionCount);
+    for (uint32_t i = 0; i < ci.enabledExtensionCount; ++i) requested_extensions.emplace_back(ci.ppEnabledExtensionNames[i]);
+#endif
     uint32_t n = 0;
     p_vkEnumerateDeviceExtensionProperties(pd, nullptr, &n, nullptr);
     std::vector<VkExtensionProperties> have(n);
     p_vkEnumerateDeviceExtensionProperties(pd, nullptr, &n, have.data());
     std::vector<const char*> exts;
-    for (uint32_t k = 0; k < ci.enabledExtensionCount; k++) {
-        const char* e = ci.ppEnabledExtensionNames[k];
+    for (const auto& name : requested_extensions) {
+        const char* e = name.c_str();
         bool ok = std::any_of(have.begin(), have.end(), [&](const VkExtensionProperties& h) { return std::strcmp(h.extensionName, e) == 0; });
         log("vkCreateDevice: game wants %s%s", e, ok ? "" : " (not on this GPU, dropped)");
         if (ok) exts.push_back(e);
