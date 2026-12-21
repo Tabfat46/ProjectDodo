@@ -8,7 +8,7 @@ For every command the headers declare (core + extensions for no platform, win32 
   - a wrapper w_vkXxx(nx::CPU&) that reads the arguments the AAPCS64 way (integers/pointers in x0-x7, floats in
     v0-v7, the rest in 8-byte stack slots), calls the host driver and puts the result in x0
   - an NX_HLE registration under the command's name (so imports and vkGet*ProcAddr resolve to it)
-Guest structures are translated by the runtime memory backend; host Vulkan pointers are not guest pointers on wasm32.
+Pointer-bearing guest Vulkan structures are translated by the hand-written bridge before reaching the host driver.
 pAllocator arguments are replaced by nullptr (they hold guest function pointers).
 Commands in SPECIAL are written by hand in vk_bridge.cpp.
 """
@@ -31,7 +31,9 @@ POINTER_ONLY = {"vkGetPhysicalDeviceQueueFamilyProperties", "vkGetPhysicalDevice
                 "vkGetSwapchainImagesKHR", "vkDestroySwapchainKHR", "vkWaitForFences",
                 "vkGetPhysicalDeviceSurfaceSupportKHR", "vkGetPhysicalDeviceSurfaceCapabilitiesKHR", "vkGetPhysicalDeviceSurfaceFormatsKHR", "vkGetPhysicalDeviceSurfacePresentModesKHR", "vkDestroySurfaceKHR",
                 "vkMapMemory", "vkUnmapMemory", "vkFlushMappedMemoryRanges", "vkInvalidateMappedMemoryRanges",
-                "vkMapMemory2", "vkMapMemory2KHR", "vkUnmapMemory2", "vkUnmapMemory2KHR"}
+                "vkMapMemory2", "vkMapMemory2KHR", "vkUnmapMemory2", "vkUnmapMemory2KHR",
+                "vkAllocateMemory", "vkCreateBuffer", "vkBindBufferMemory2", "vkBindBufferMemory2KHR",
+                "vkGetBufferMemoryRequirements2", "vkGetBufferMemoryRequirements2KHR"}
 PLATFORMS = {None, "win32", "vi", "android"}
 FLOAT_TYPES = {"float", "double"}
 
