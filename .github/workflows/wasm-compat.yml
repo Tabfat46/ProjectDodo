@@ -50,3 +50,15 @@ jobs:
             tests/wasm_guest_memory_test.cpp runtime/src/wasm_guest_memory.cpp \
             -o /tmp/wasm_guest_memory
           /tmp/wasm_guest_memory
+      - name: Install Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+      - name: Compile and run real WebAssembly tests
+        run: |
+          em++ -std=c++20 -O2 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sEXIT_RUNTIME=1 \
+            -Iruntime/src tests/wasm_guest_memory_test.cpp runtime/src/wasm_guest_memory.cpp \
+            -o /tmp/wasm_guest_memory.js
+          node /tmp/wasm_guest_memory.js
+          em++ -std=c++20 -O2 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB -sEXIT_RUNTIME=1 \
+            -D__EMSCRIPTEN__ -Iruntime/include tests/wasm_cpu_helpers_test.cpp \
+            -o /tmp/wasm_cpu_helpers.js
+          node /tmp/wasm_cpu_helpers.js
