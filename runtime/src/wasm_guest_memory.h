@@ -32,13 +32,18 @@ public:
 
 private:
     using Page = std::byte[];
+    struct PageEntry {
+        std::atomic<std::byte*> data{nullptr};
+        std::atomic<std::byte*> block_base{nullptr};
+    };
     struct Leaf {
-        std::array<std::atomic<std::byte*>, kLeafPages> pages;
+        std::array<PageEntry, kLeafPages> pages;
         Leaf();
     };
 
     Leaf* leaf_for(uint64_t page_index) const noexcept;
     std::byte* page_for(uint64_t page_index) const noexcept;
+    std::byte* block_for(uint64_t page_index) const noexcept;
     bool range_committed(uint64_t first, uint64_t last) const noexcept;
 
     const uint64_t base_;
