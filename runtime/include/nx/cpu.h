@@ -58,6 +58,10 @@ struct CPU {
 using Fn = void (*)(CPU&);
 
 // Provided by the runtime.
+#if defined(__EMSCRIPTEN__)
+bool wasm_guest_read(uint64_t address, void* destination, size_t size);
+bool wasm_guest_write(uint64_t address, const void* source, size_t size);
+#endif
 void call(CPU& c, uint64_t target);  // indirect call / tail call through the function table
 [[noreturn]] void unimpl(CPU& c, uint64_t pc, const char* what);
 void svc(CPU& c, uint32_t imm, uint64_t pc);
@@ -136,13 +140,21 @@ NX_INLINE V128 vsplat(T x) {
 template <typename T>
 NX_INLINE T ld(uint64_t a) {
     T v;
+#if defined(__EMSCRIPTEN__)
+    if (!wasm_guest_read(a, &v, sizeof(T))) __builtin_trap();
+#else
     std::memcpy(&v, reinterpret_cast<const void*>(a), sizeof(T));
+#endif
     return v;
 }
 
 template <typename T>
 NX_INLINE void st(uint64_t a, T v) {
+#if defined(__EMSCRIPTEN__)
+    if (!wasm_guest_write(a, &v, sizeof(T))) __builtin_trap();
+#else
     std::memcpy(reinterpret_cast<void*>(a), &v, sizeof(T));
+#endif
 }
 
 template <typename T>
