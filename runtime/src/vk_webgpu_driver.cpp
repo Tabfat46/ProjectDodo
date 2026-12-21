@@ -98,6 +98,72 @@ uint64_t align_up(uint64_t value, uint64_t alignment) {
     return (value + alignment - 1) & ~(alignment - 1);
 }
 
+struct FormatBlock { uint32_t width; uint32_t height; uint32_t bytes; };
+
+FormatBlock format_block(VkFormat format) {
+    const int32_t f = static_cast<int32_t>(format);
+    if (f >= 157 && f <= 184) {
+        static constexpr uint8_t dimensions[][2] = {
+            {4,4}, {5,4}, {5,5}, {6,5}, {6,6}, {8,5}, {8,6},
+            {8,8}, {10,5}, {10,6}, {10,8}, {10,10}, {12,10}, {12,12},
+        };
+        const auto& d = dimensions[static_cast<size_t>((f - 157) / 2)];
+        return {d[0], d[1], 16};
+    }
+    if ((f >= 131 && f <= 146) || (f >= 147 && f <= 154)) return {4, 4, 16};
+    if (f >= 9 && f <= 14) return {1, 1, 1};
+    if (f >= 16 && f <= 21) return {1, 1, 2};
+    if ((f >= 23 && f <= 28) || (f >= 30 && f <= 35)) return {1, 1, 3};
+    if ((f >= 37 && f <= 42) || (f >= 44 && f <= 49) || (f >= 51 && f <= 63)) return {1, 1, 4};
+    if (f >= 70 && f <= 76) return {1, 1, 2};
+    if (f >= 77 && f <= 83) return {1, 1, 4};
+    if (f >= 84 && f <= 90) return {1, 1, 6};
+    if (f >= 91 && f <= 97) return {1, 1, 8};
+    if (f >= 98 && f <= 100) return {1, 1, 4};
+    if (f >= 101 && f <= 103) return {1, 1, 8};
+    if (f >= 104 && f <= 106) return {1, 1, 12};
+    if (f >= 107 && f <= 109) return {1, 1, 16};
+    if (f >= 110 && f <= 112) return {1, 1, 8};
+    if (f >= 113 && f <= 115) return {1, 1, 16};
+    if (f >= 116 && f <= 118) return {1, 1, 24};
+    if (f >= 119 && f <= 121) return {1, 1, 32};
+    if (f == 124 || f == 125) return {1, 1, 2};
+    if (f == 126 || f == 127) return {1, 1, 4};
+    if (f == 128 || f == 129) return {1, 1, 4};
+    if (f == 130) return {1, 1, 8};
+    return {1, 1, 4};
+}
+
+VkDeviceSize image_memory_size(const Image* image) {
+    if (!image) return 0;
+    const FormatBlock block = format_block(image->format);
+    uint64_t total = 0;
+    const uint32_t mips = std::max(1u, image->mip_levels);
+    const uint32_t layers = std::max(1u, image->array_layers);
+    const uint32_t samples = std::max(1u, static_cast<uint32_t>(image->samples));
+    for (uint32_t mip = 0; mip < mips; ++mip) {
+        const uint64_t width = std::max(1u, image->extent.width >> std::min(mip, 31u));
+        const uint64_t height = std::max(1u, image->extent.height >> std::min(mip, 31u));
+        const uint64_t depth = image->type == VK_IMAGE_TYPE_3D
+            ? std::max(1u, image->extent.depth >> std::min(mip, 31u)) : 1;
+        const uint64_t bx = (width + block.width - 1) / block.width;
+        const uint64_t by = (height + block.height - 1) / block.height;
+        if (bx && by > std::numeric_limits<uint64_t>::max() / bx) return std::numeric_limits<uint64_t>::max();
+        uint64_t level = bx * by;
+        if (depth && level > std::numeric_limits<uint64_t>::max() / depth) return std::numeric_limits<uint64_t>::max();
+        level *= depth;
+        if (block.bytes && level > std::numeric_limits<uint64_t>::max() / block.bytes) return std::numeric_limits<uint64_t>::max();
+        level *= block.bytes;
+        if (layers && level > std::numeric_limits<uint64_t>::max() / layers) return std::numeric_limits<uint64_t>::max();
+        level *= layers;
+        if (samples && level > std::numeric_limits<uint64_t>::max() / samples) return std::numeric_limits<uint64_t>::max();
+        level *= samples;
+        if (total > std::numeric_limits<uint64_t>::max() - level) return std::numeric_limits<uint64_t>::max();
+        total += level;
+    }
+    return align_up(std::max<uint64_t>(total, 1), 256);
+}
+
 bool flush_mapped_buffers_locked() {
     if (g_device_lost.load(std::memory_order_relaxed)) return false;
     std::vector<DeviceMemory*> clear_memories;
