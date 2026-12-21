@@ -65,9 +65,11 @@ bool GuestMemory::commit(uint64_t address, size_t length) {
         if (!page_for(index)) ++missing_count;
         if (index == last) break;
     }
-    const uint64_t resident = resident_pages_.load(std::memory_order_relaxed);
-    if (missing_count > resident_limit_ / kPageSize - std::min(resident, resident_limit_ / kPageSize))
-        return false;
+    // Decommitted pages are retired, not freed, because a concurrent reader may still hold a direct pointer.
+    // Bound total allocated backing as well as currently committed pages so repeated map/unmap cannot exceed the cap.
+    const uint64_t allocated = owned_pages_.size();
+    const uint64_t page_budget = resident_limit_ / kPageSize;
+    if (allocated > page_budget || missing_count > page_budget - allocated) return false;
 
     try {
         owned_pages_.reserve(owned_pages_.size() + static_cast<size_t>(missing_count));
