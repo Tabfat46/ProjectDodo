@@ -244,6 +244,12 @@ void free_device_memory(VkDeviceMemory handle) {
                 buffer->last_upload.clear();
             }
         }
+        for (Image* image : g_images) {
+            if (image->memory == handle) {
+                image->memory = VK_NULL_HANDLE;
+                image->memory_offset = 0;
+            }
+        }
         memory->mapped = false;
     }
     if (memory->guest_address) wasm::release_guest_memory_address(memory->guest_address);
