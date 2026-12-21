@@ -375,7 +375,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements(VkDevice, VkBuffer hand
 VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements2(VkDevice device,
     const VkBufferMemoryRequirementsInfo2* info, VkMemoryRequirements2* requirements) {
     if (!info || !requirements) return;
-    vkGetBufferMemoryRequirements(device, info->buffer, &requirements->memoryRequirements);
+    nx::vk_webgpu::vkGetBufferMemoryRequirements(device, info->buffer, &requirements->memoryRequirements);
     for (auto* next = static_cast<VkBaseOutStructure*>(requirements->pNext); next; next = next->pNext) {
         if (next->sType == VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS) {
             auto* dedicated = reinterpret_cast<VkMemoryDedicatedRequirements*>(next);
@@ -387,7 +387,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements2(VkDevice device,
 
 VKAPI_ATTR void VKAPI_CALL vkGetBufferMemoryRequirements2KHR(VkDevice device,
     const VkBufferMemoryRequirementsInfo2* info, VkMemoryRequirements2* requirements) {
-    vkGetBufferMemoryRequirements2(device, info, requirements);
+    nx::vk_webgpu::vkGetBufferMemoryRequirements2(device, info, requirements);
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory(VkDevice, VkBuffer buffer_handle,
@@ -606,7 +606,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements(VkDevice, VkImage handle
 VKAPI_ATTR void VKAPI_CALL vkGetImageMemoryRequirements2(VkDevice device,
     const VkImageMemoryRequirementsInfo2* info, VkMemoryRequirements2* requirements) {
     if (!info || !requirements) return;
-    vkGetImageMemoryRequirements(device, info->image, &requirements->memoryRequirements);
+    nx::vk_webgpu::vkGetImageMemoryRequirements(device, info->image, &requirements->memoryRequirements);
     for (auto* next = static_cast<VkBaseOutStructure*>(requirements->pNext); next; next = next->pNext) {
         if (next->sType == VK_STRUCTURE_TYPE_MEMORY_DEDICATED_REQUIREMENTS) {
             auto* dedicated = reinterpret_cast<VkMemoryDedicatedRequirements*>(next);
