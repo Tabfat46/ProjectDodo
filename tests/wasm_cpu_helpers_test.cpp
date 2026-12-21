@@ -39,9 +39,9 @@ int main() {
     assert(expected == 30 && words[0] == 30);
 
     words[1] = 5;
-    assert(nx::amo_minmax_addr<uint64_t, false, true>(address + 8, 9) == 5);
+    assert((nx::amo_minmax_addr<uint64_t, false, true>(address + 8, 9) == 5));
     assert(words[1] == 9);
-    assert(nx::amo_minmax_addr<uint64_t, false, false>(address + 8, 3) == 9);
+    assert((nx::amo_minmax_addr<uint64_t, false, false>(address + 8, 3) == 9));
     assert(words[1] == 3);
 
     nx::CPU cpu{};
