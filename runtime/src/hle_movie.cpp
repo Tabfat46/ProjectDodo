@@ -654,12 +654,7 @@ void GetOutputBuffer(CPU& c) {  // Status (int index, Buffer* out): the frame co
             if (n && dst && !wasm::write_guest_memory(dst, f.data.data(), n))
                 fatal("movie output buffer is not committed guest memory");
 #else
-#if defined(__EMSCRIPTEN__)
-            if (n && dst && !wasm::write_guest_memory(dst, f.data.data(), n))
-                fatal("movie output buffer is not committed guest memory");
-#else
             if (n && dst) std::memcpy(reinterpret_cast<void*>(dst), f.data.data(), n);
-#endif
 #endif
             if (d->copied++ % 300 == 0)
                 log("movie: audio frame %llu at %lld us -> buffer %llx (capacity %llu, %zu of %zu bytes); %llu sent, %llu decoded, "
@@ -688,7 +683,12 @@ void GetOutputBuffer(CPU& c) {  // Status (int index, Buffer* out): the frame co
             }
             const Frame& f = d->current_frame;
             n = cap > 0 ? std::min<size_t>(f.data.size(), cap) : f.data.size();
+#if defined(__EMSCRIPTEN__)
+            if (n && dst && !wasm::write_guest_memory(dst, f.data.data(), n))
+                fatal("movie output buffer is not committed guest memory");
+#else
             if (n && dst) std::memcpy(reinterpret_cast<void*>(dst), f.data.data(), n);
+#endif
             if (d->copied++ % 300 == 0)
                 log("movie: video frame %llu at %lld us -> buffer %llx (capacity %llu, %zu of %zu bytes); %llu sent, %llu decoded, "
                     "%llu acquired, %llu released", (unsigned long long)d->copied, (long long)f.pts,
