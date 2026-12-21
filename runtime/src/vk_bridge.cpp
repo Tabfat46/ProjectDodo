@@ -484,6 +484,117 @@ void w_vkGetPhysicalDeviceSurfacePresentModesKHR(CPU& c) {  // (physical, surfac
         arg<VkPhysicalDevice>(c.x[0]), host_surface(c.x[1]), arg<uint32_t*>(c.x[2]), arg<VkPresentModeKHR*>(c.x[3])));
 }
 
+void w_vkAllocateMemory(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    GuestVkMemoryAllocateInfo guest{};
+    if (!wasm::read_guest_memory(c.x[1], &guest, sizeof(guest))) fatal("VkMemoryAllocateInfo is not committed guest memory");
+    VkMemoryAllocateInfo host{};
+    host.sType = guest.sType;
+    host.pNext = nullptr;
+    host.allocationSize = guest.allocationSize;
+    host.memoryTypeIndex = guest.memoryTypeIndex;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkResult result = p_vkAllocateMemory(arg<VkDevice>(c.x[0]), &host, nullptr, &memory);
+    if (result == VK_SUCCESS && !wasm::write_guest_memory(c.x[3], &memory, sizeof(memory)))
+        result = VK_ERROR_OUT_OF_HOST_MEMORY;
+    c.x[0] = ret_u64(result);
+#else
+    c.x[0] = ret_u64(p_vkAllocateMemory(arg<VkDevice>(c.x[0]), arg<const VkMemoryAllocateInfo*>(c.x[1]),
+                                         nullptr, arg<VkDeviceMemory*>(c.x[3])));
+#endif
+}
+
+void w_vkCreateBuffer(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    GuestVkBufferCreateInfo guest{};
+    if (!wasm::read_guest_memory(c.x[1], &guest, sizeof(guest))) fatal("VkBufferCreateInfo is not committed guest memory");
+    VkBufferCreateInfo host{};
+    host.sType = guest.sType;
+    host.pNext = nullptr;
+    host.flags = guest.flags;
+    host.size = guest.size;
+    host.usage = guest.usage;
+    host.sharingMode = guest.sharingMode;
+    host.queueFamilyIndexCount = guest.queueFamilyIndexCount;
+    if (guest.queueFamilyIndexCount) {
+        host.pQueueFamilyIndices = static_cast<const uint32_t*>(wasm::guest_memory_pointer(
+            guest.pQueueFamilyIndices, size_t(guest.queueFamilyIndexCount) * sizeof(uint32_t)));
+        if (!host.pQueueFamilyIndices) fatal("VkBufferCreateInfo queue-family indices are not committed guest memory");
+    }
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkResult result = p_vkCreateBuffer(arg<VkDevice>(c.x[0]), &host, nullptr, &buffer);
+    if (result == VK_SUCCESS && !wasm::write_guest_memory(c.x[3], &buffer, sizeof(buffer)))
+        result = VK_ERROR_OUT_OF_HOST_MEMORY;
+    c.x[0] = ret_u64(result);
+#else
+    c.x[0] = ret_u64(p_vkCreateBuffer(arg<VkDevice>(c.x[0]), arg<const VkBufferCreateInfo*>(c.x[1]),
+                                      nullptr, arg<VkBuffer*>(c.x[3])));
+#endif
+}
+
+void w_vkBindBufferMemory2(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    const uint32_t count = arg<uint32_t>(c.x[1]);
+    std::vector<GuestVkBindBufferMemoryInfo> guest(count);
+    if (count && !wasm::read_guest_memory(c.x[2], guest.data(), guest.size() * sizeof(guest[0])))
+        fatal("VkBindBufferMemoryInfo array is not committed guest memory");
+    std::vector<VkBindBufferMemoryInfo> host(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        host[i].sType = guest[i].sType;
+        host[i].pNext = nullptr;
+        host[i].buffer = guest[i].buffer;
+        host[i].memory = guest[i].memory;
+        host[i].memoryOffset = guest[i].memoryOffset;
+    }
+    c.x[0] = ret_u64(p_vkBindBufferMemory2(arg<VkDevice>(c.x[0]), count, host.empty() ? nullptr : host.data()));
+#else
+    c.x[0] = ret_u64(p_vkBindBufferMemory2(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]),
+                                            arg<const VkBindBufferMemoryInfo*>(c.x[2])));
+#endif
+}
+
+void w_vkBindBufferMemory2KHR(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    w_vkBindBufferMemory2(c);
+#else
+    c.x[0] = ret_u64(p_vkBindBufferMemory2KHR(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]),
+                                               arg<const VkBindBufferMemoryInfo*>(c.x[2])));
+#endif
+}
+
+void w_vkGetBufferMemoryRequirements2(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    GuestVkBufferMemoryRequirementsInfo2 guest_info{};
+    GuestVkMemoryRequirements2 guest_out{};
+    if (!wasm::read_guest_memory(c.x[1], &guest_info, sizeof(guest_info)) ||
+        !wasm::read_guest_memory(c.x[2], &guest_out, sizeof(guest_out)))
+        fatal("VkBufferMemoryRequirementsInfo2 output/input is not committed guest memory");
+    VkBufferMemoryRequirementsInfo2 host_info{};
+    host_info.sType = guest_info.sType;
+    host_info.pNext = nullptr;
+    host_info.buffer = guest_info.buffer;
+    VkMemoryRequirements2 host_out{};
+    host_out.sType = guest_out.sType;
+    host_out.pNext = nullptr;
+    p_vkGetBufferMemoryRequirements2(arg<VkDevice>(c.x[0]), &host_info, &host_out);
+    guest_out.memoryRequirements = host_out.memoryRequirements;
+    if (!wasm::write_guest_memory(c.x[2], &guest_out, sizeof(guest_out)))
+        fatal("VkMemoryRequirements2 output could not be written");
+#else
+    p_vkGetBufferMemoryRequirements2(arg<VkDevice>(c.x[0]), arg<const VkBufferMemoryRequirementsInfo2*>(c.x[1]),
+                                     arg<VkMemoryRequirements2*>(c.x[2]));
+#endif
+}
+
+void w_vkGetBufferMemoryRequirements2KHR(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    w_vkGetBufferMemoryRequirements2(c);
+#else
+    p_vkGetBufferMemoryRequirements2KHR(arg<VkDevice>(c.x[0]), arg<const VkBufferMemoryRequirementsInfo2*>(c.x[1]),
+                                         arg<VkMemoryRequirements2*>(c.x[2]));
+#endif
+}
+
 void w_vkMapMemory(CPU& c) {
 #if defined(__EMSCRIPTEN__)
     uint64_t guest_address = 0;
@@ -508,8 +619,19 @@ void w_vkUnmapMemory(CPU& c) {
 
 void w_vkFlushMappedMemoryRanges(CPU& c) {
 #if defined(__EMSCRIPTEN__)
-    c.x[0] = ret_u64(nx::vk_webgpu::flush_guest_memory_ranges(arg<uint32_t>(c.x[1]),
-                                                               arg<const VkMappedMemoryRange*>(c.x[2])));
+    const uint32_t count = arg<uint32_t>(c.x[1]);
+    std::vector<GuestVkMappedMemoryRange> guest(count);
+    if (count && !wasm::read_guest_memory(c.x[2], guest.data(), guest.size() * sizeof(guest[0])))
+        fatal("VkMappedMemoryRange array is not committed guest memory");
+    std::vector<VkMappedMemoryRange> host(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        host[i].sType = guest[i].sType;
+        host[i].pNext = nullptr;
+        host[i].memory = guest[i].memory;
+        host[i].offset = guest[i].offset;
+        host[i].size = guest[i].size;
+    }
+    c.x[0] = ret_u64(nx::vk_webgpu::flush_guest_memory_ranges(count, host.empty() ? nullptr : host.data()));
 #else
     c.x[0] = ret_u64(p_vkFlushMappedMemoryRanges(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]),
                                                  arg<const VkMappedMemoryRange*>(c.x[2])));
@@ -518,8 +640,19 @@ void w_vkFlushMappedMemoryRanges(CPU& c) {
 
 void w_vkInvalidateMappedMemoryRanges(CPU& c) {
 #if defined(__EMSCRIPTEN__)
-    c.x[0] = ret_u64(nx::vk_webgpu::invalidate_guest_memory_ranges(arg<uint32_t>(c.x[1]),
-                                                                    arg<const VkMappedMemoryRange*>(c.x[2])));
+    const uint32_t count = arg<uint32_t>(c.x[1]);
+    std::vector<GuestVkMappedMemoryRange> guest(count);
+    if (count && !wasm::read_guest_memory(c.x[2], guest.data(), guest.size() * sizeof(guest[0])))
+        fatal("VkMappedMemoryRange array is not committed guest memory");
+    std::vector<VkMappedMemoryRange> host(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        host[i].sType = guest[i].sType;
+        host[i].pNext = nullptr;
+        host[i].memory = guest[i].memory;
+        host[i].offset = guest[i].offset;
+        host[i].size = guest[i].size;
+    }
+    c.x[0] = ret_u64(nx::vk_webgpu::invalidate_guest_memory_ranges(count, host.empty() ? nullptr : host.data()));
 #else
     c.x[0] = ret_u64(p_vkInvalidateMappedMemoryRanges(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]),
                                                       arg<const VkMappedMemoryRange*>(c.x[2])));
@@ -528,10 +661,11 @@ void w_vkInvalidateMappedMemoryRanges(CPU& c) {
 
 void w_vkMapMemory2(CPU& c) {
 #if defined(__EMSCRIPTEN__)
-    const auto* info = arg<const VkMemoryMapInfo*>(c.x[1]);
+    GuestVkMemoryMapInfo info{};
     uint64_t guest_address = 0;
-    VkResult result = info ? nx::vk_webgpu::map_guest_memory(info->memory, info->offset, info->size, &guest_address)
-                           : VK_ERROR_MEMORY_MAP_FAILED;
+    VkResult result = wasm::read_guest_memory(c.x[1], &info, sizeof(info))
+        ? nx::vk_webgpu::map_guest_memory(info.memory, info.offset, info.size, &guest_address)
+        : VK_ERROR_MEMORY_MAP_FAILED;
     if (result == VK_SUCCESS && !wasm_guest_write(c.x[2], &guest_address, sizeof(guest_address)))
         result = VK_ERROR_MEMORY_MAP_FAILED;
     c.x[0] = ret_u64(result);
@@ -550,9 +684,10 @@ void w_vkMapMemory2KHR(CPU& c) {
 
 void w_vkUnmapMemory2(CPU& c) {
 #if defined(__EMSCRIPTEN__)
-    const auto* info = arg<const VkMemoryUnmapInfo*>(c.x[1]);
-    if (info) nx::vk_webgpu::unmap_guest_memory(info->memory);
-    c.x[0] = ret_u64(info ? VK_SUCCESS : VK_ERROR_MEMORY_MAP_FAILED);
+    GuestVkMemoryUnmapInfo info{};
+    const bool valid = wasm::read_guest_memory(c.x[1], &info, sizeof(info));
+    if (valid) nx::vk_webgpu::unmap_guest_memory(info.memory);
+    c.x[0] = ret_u64(valid ? VK_SUCCESS : VK_ERROR_MEMORY_MAP_FAILED);
 #else
     c.x[0] = ret_u64(p_vkUnmapMemory2(arg<VkDevice>(c.x[0]), arg<const VkMemoryUnmapInfo*>(c.x[1])));
 #endif
