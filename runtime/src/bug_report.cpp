@@ -17,7 +17,7 @@
 #include <sys/utsname.h>
 #endif
 
-#if !defined(__ANDROID__)
+#if !defined(__ANDROID__) && !defined(NX_WEB)
 #include <SDL3/SDL_filesystem.h>
 #endif
 
@@ -103,7 +103,7 @@ std::string system_lines() {
 // A folder on the desktop when there is one, else next to the logs.
 fs::path destination() {
     std::error_code ec;
-#if !defined(__ANDROID__)  // where the system says it is: in another language, moved, or in OneDrive
+#if !defined(__ANDROID__) && !defined(NX_WEB)  // where the system says it is: in another language, moved, or in OneDrive
     if (const char* d = SDL_GetUserFolder(SDL_FOLDER_DESKTOP); d && *d && fs::is_directory(fs::u8path(d), ec)) return fs::u8path(d);
 #endif
     fs::path desk = fs::u8path(home()) / "Desktop";
