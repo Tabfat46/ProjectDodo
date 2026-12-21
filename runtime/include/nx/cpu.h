@@ -293,6 +293,19 @@ NX_INLINE T amo_minmax(T* p, T v) {
     }
 }
 
+template <typename T, bool Signed, bool Max>
+NX_INLINE T amo_minmax_addr(uint64_t a, T v) {
+#if defined(__EMSCRIPTEN__)
+    using C = std::conditional_t<Signed, std::make_signed_t<T>, T>;
+    T old = ld<T>(a);
+    T next = (Max ? C(v) > C(old) : C(v) < C(old)) ? v : old;
+    st<T>(a, next);
+    return old;
+#else
+    return amo_minmax<T, Signed, Max>(reinterpret_cast<T*>(a), v);
+#endif
+}
+
 NX_INLINE void barrier() {
 #if !defined(__EMSCRIPTEN__)
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
