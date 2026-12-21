@@ -147,18 +147,80 @@ NX_INLINE void st(uint64_t a, T v) {
 
 template <typename T>
 NX_INLINE T ld_acq(uint64_t a) {
+#if defined(__EMSCRIPTEN__)
+    return ld<T>(a);  // The browser backend runs guest contexts cooperatively on one JS thread.
+#else
     return __atomic_load_n(reinterpret_cast<T*>(a), __ATOMIC_ACQUIRE);
+#endif
 }
 
 template <typename T>
 NX_INLINE void st_rel(uint64_t a, T v) {
+#if defined(__EMSCRIPTEN__)
+    st<T>(a, v);
+#else
     __atomic_store_n(reinterpret_cast<T*>(a), v, __ATOMIC_RELEASE);
+#endif
+}
+
+// Address-based atomic helpers keep generated code independent of the host representation of guest pointers.
+template <typename T>
+NX_INLINE T atomic_fetch_add(uint64_t a, T v) {
+#if defined(__EMSCRIPTEN__)
+    T old = ld<T>(a); st<T>(a, T(old + v)); return old;
+#else
+    return __atomic_fetch_add(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
+#endif
+}
+template <typename T>
+NX_INLINE T atomic_fetch_and(uint64_t a, T v) {
+#if defined(__EMSCRIPTEN__)
+    T old = ld<T>(a); st<T>(a, T(old & v)); return old;
+#else
+    return __atomic_fetch_and(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
+#endif
+}
+template <typename T>
+NX_INLINE T atomic_fetch_xor(uint64_t a, T v) {
+#if defined(__EMSCRIPTEN__)
+    T old = ld<T>(a); st<T>(a, T(old ^ v)); return old;
+#else
+    return __atomic_fetch_xor(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
+#endif
+}
+template <typename T>
+NX_INLINE T atomic_fetch_or(uint64_t a, T v) {
+#if defined(__EMSCRIPTEN__)
+    T old = ld<T>(a); st<T>(a, T(old | v)); return old;
+#else
+    return __atomic_fetch_or(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
+#endif
+}
+template <typename T>
+NX_INLINE T atomic_exchange(uint64_t a, T v) {
+#if defined(__EMSCRIPTEN__)
+    T old = ld<T>(a); st<T>(a, v); return old;
+#else
+    return __atomic_exchange_n(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
+#endif
+}
+template <typename T>
+NX_INLINE bool atomic_compare_exchange(uint64_t a, T& expected, T desired) {
+#if defined(__EMSCRIPTEN__)
+    T old = ld<T>(a);
+    if (old == expected) { st<T>(a, desired); return true; }
+    expected = old;
+    return false;
+#else
+    return __atomic_compare_exchange_n(reinterpret_cast<T*>(a), &expected, desired, false,
+                                       __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+#endif
 }
 
 // Exclusive monitor: LDXR remembers (address, value); STXR succeeds if memory still holds that value.
 template <typename T>
 NX_INLINE T ldxr(CPU& c, uint64_t a) {
-    T v = __atomic_load_n(reinterpret_cast<T*>(a), __ATOMIC_ACQUIRE);
+    T v = ld_acq<T>(a);
     c.excl_addr = a;
     c.excl_val = v;
     return v;
@@ -169,10 +231,14 @@ NX_INLINE uint32_t stxr(CPU& c, uint64_t a, T v) {
     if (c.excl_addr != a) return 1;
     c.excl_addr = ~0ull;
     T expected = static_cast<T>(c.excl_val);
+#if defined(__EMSCRIPTEN__)
+    if (ld<T>(a) != expected) return 1;
+    st<T>(a, v);
+    return 0;
+#else
     return __atomic_compare_exchange_n(reinterpret_cast<T*>(a), &expected, v, false, __ATOMIC_SEQ_CST,
-                                       __ATOMIC_SEQ_CST)
-               ? 0
-               : 1;
+                                       __ATOMIC_SEQ_CST) ? 0 : 1;
+#endif
 }
 
 NX_INLINE void clrex(CPU& c) { c.excl_addr = ~0ull; }
@@ -185,7 +251,11 @@ NX_INLINE void ldxp(CPU& c, uint64_t a, T& lo, T& hi) {
         uint64_t v = ldxr<uint64_t>(c, a);
         lo = T(v), hi = T(v >> 32);
     } else {
+#if defined(__EMSCRIPTEN__)
+        unsigned __int128 v = ld<unsigned __int128>(a);
+#else
         unsigned __int128 v = __atomic_load_n(reinterpret_cast<unsigned __int128*>(a), __ATOMIC_ACQUIRE);
+#endif
         c.excl_addr = a;
         c.excl_val = uint64_t(v), c.excl_val_hi = uint64_t(v >> 64);
         lo = T(v), hi = T(v >> 64);
@@ -201,10 +271,14 @@ NX_INLINE uint32_t stxp(CPU& c, uint64_t a, T lo, T hi) {
         c.excl_addr = ~0ull;
         unsigned __int128 expected = (unsigned __int128)c.excl_val_hi << 64 | c.excl_val;
         unsigned __int128 v = (unsigned __int128)hi << 64 | lo;
+#if defined(__EMSCRIPTEN__)
+        if (ld<unsigned __int128>(a) != expected) return 1;
+        st<unsigned __int128>(a, v);
+        return 0;
+#else
         return __atomic_compare_exchange_n(reinterpret_cast<unsigned __int128*>(a), &expected, v, false,
-                                           __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)
-                   ? 0
-                   : 1;
+                                           __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST) ? 0 : 1;
+#endif
     }
 }
 
@@ -219,7 +293,11 @@ NX_INLINE T amo_minmax(T* p, T v) {
     }
 }
 
-NX_INLINE void barrier() { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
+NX_INLINE void barrier() {
+#if !defined(__EMSCRIPTEN__)
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+#endif
+}
 
 // ---- flags --------------------------------------------------------------------------------------------------
 // The helpers take the CPU or a function's local copy of the flags (recomp/regcache.py keeps NZCV in a Flags local).
