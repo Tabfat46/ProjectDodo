@@ -52,6 +52,13 @@ jobs:
           /tmp/wasm_guest_memory
       - name: Fetch portable Vulkan headers
         run: git clone --depth 1 --branch v1.4.357 https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/Vulkan-Headers
+      - name: Test Vulkan guest-memory mappings
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -pthread \
+            -Iruntime/include -Iruntime/src -I/tmp/Vulkan-Headers/include \
+            tests/vk_webgpu_memory_test.cpp runtime/src/vk_webgpu_driver.cpp runtime/src/wasm_guest_memory.cpp \
+            -o /tmp/vk_webgpu_memory_test
+          /tmp/vk_webgpu_memory_test
       - name: Build MIT WebGPU Vulkan host renderer
         run: |
           npm install --prefix web/kwvk
