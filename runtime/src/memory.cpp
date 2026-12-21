@@ -1,6 +1,7 @@
 // Guest address space on the host: fixed reserved ranges, commit on demand, and a Horizon-style memory map
 // for svcQueryMemory.
 #include <map>
+#include <limits>
 #include <mutex>
 
 #include <nx/runtime.h>
@@ -57,6 +58,7 @@ void memory_init() {
 
 bool commit(uint64_t addr, uint64_t size) {
 #if defined(__EMSCRIPTEN__)
+    if (size > std::numeric_limits<size_t>::max()) return false;
     return wasm::commit_guest_memory(addr, static_cast<size_t>(size));
 #else
     return plat::commit(addr, size);
@@ -65,7 +67,8 @@ bool commit(uint64_t addr, uint64_t size) {
 
 void decommit(uint64_t addr, uint64_t size) {
 #if defined(__EMSCRIPTEN__)
-    wasm::decommit_guest_memory(addr, static_cast<size_t>(size));
+    if (size <= std::numeric_limits<size_t>::max())
+        wasm::decommit_guest_memory(addr, static_cast<size_t>(size));
 #else
     plat::decommit(addr, size);
 #endif
