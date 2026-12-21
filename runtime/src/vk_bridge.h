@@ -43,7 +43,7 @@ inline T arg(uint64_t v) {
     if constexpr (std::is_pointer_v<T> && !is_dispatchable_handle_v<T>) {
         using Pointee = std::remove_pointer_t<T>;
         using Base = std::remove_cv_t<Pointee>;
-        const size_t length = std::is_void_v<Base> ? 1 :
+        const size_t length = (std::is_void_v<Base> || std::is_function_v<Base>) ? 1 :
             (is_dispatchable_handle_v<Base> ? sizeof(uint64_t) : sizeof(Pointee));
         void* mapped = wasm::guest_memory_pointer(v, length);
         if (!mapped) __builtin_trap();
