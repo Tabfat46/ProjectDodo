@@ -49,6 +49,18 @@ int main() {
     assert(memory.resident_bytes() == 2 * page);
     assert(!memory.read(boundary, copied.data(), copied.size()));
 
+    constexpr uint64_t singleton_base = 0x0000001000000000ull;
+    assert(nx::wasm::initialize_guest_memory(singleton_base, 4 * page, 2 * page));
+    assert(nx::wasm::commit_guest_memory(singleton_base + page, page));
+    const uint32_t guest_value = 0xA1B2C3D4u;
+    assert(nx::wasm::write_guest_memory(singleton_base + page + 12, &guest_value, sizeof(guest_value)));
+    uint32_t guest_round_trip = 0;
+    assert(nx::wasm::read_guest_memory(singleton_base + page + 12, &guest_round_trip, sizeof(guest_round_trip)));
+    assert(guest_round_trip == guest_value);
+    assert(!nx::wasm::read_guest_memory(singleton_base, &guest_round_trip, sizeof(guest_round_trip)));
+    nx::wasm::decommit_guest_memory(singleton_base + page, page);
+    assert(!nx::wasm::read_guest_memory(singleton_base + page + 12, &guest_round_trip, sizeof(guest_round_trip)));
+
     std::cout << "wasm guest memory: all checks passed (" << memory.resident_bytes()
               << " resident bytes)\n";
 }
