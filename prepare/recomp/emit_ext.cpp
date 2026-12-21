@@ -43,59 +43,56 @@ bool Emitter::lse_match(const std::string& mn) const {
 
 const std::map<std::string, std::string>& Emitter::LSE_OPS() {
     static const std::map<std::string, std::string> m = {
-        {"add", "__atomic_fetch_add(p_, v_, __ATOMIC_SEQ_CST)"},
-        {"clr", "__atomic_fetch_and(p_, T_(~v_), __ATOMIC_SEQ_CST)"},
-        {"eor", "__atomic_fetch_xor(p_, v_, __ATOMIC_SEQ_CST)"},
-        {"set", "__atomic_fetch_or(p_, v_, __ATOMIC_SEQ_CST)"},
-        {"smax", "nx::amo_minmax<T_, true, true>(p_, v_)"},
-        {"smin", "nx::amo_minmax<T_, true, false>(p_, v_)"},
-        {"umax", "nx::amo_minmax<T_, false, true>(p_, v_)"},
-        {"umin", "nx::amo_minmax<T_, false, false>(p_, v_)"}};
+        {"add", "nx::atomic_fetch_add<T_>(a_, v_)"},
+        {"clr", "nx::atomic_fetch_and<T_>(a_, T_(~v_))"},
+        {"eor", "nx::atomic_fetch_xor<T_>(a_, v_)"},
+        {"set", "nx::atomic_fetch_or<T_>(a_, v_)"},
+        {"smax", "nx::amo_minmax_addr<T_, true, true>(a_, v_)"},
+        {"smin", "nx::amo_minmax_addr<T_, true, false>(a_, v_)"},
+        {"umax", "nx::amo_minmax_addr<T_, false, true>(a_, v_)"},
+        {"umin", "nx::amo_minmax_addr<T_, false, false>(a_, v_)"}};
     return m;
 }
 
 std::string Emitter::lse(const Insn& i, const Ops& ops) {
-    std::string base, size;  // m.group(1), m.group(3) ("" for None)
+    std::string base, size;
     if (!lse_parse(i.mnemonic, base, size)) throw Unhandled{"lse form"};
     MemOps mo = mem_ops(ops);
     std::vector<Reg> rs;
     for (const Op& o : mo.regs) rs.push_back(regop(i, o));
     std::string addr = cat("c.x[", dec(Reg(i.reg_name(need(mo.mem).mem.base)).n), "]");
-    int dflt = rs.at(0).bits();  // .get(size, rs[0].bits) evaluates the default first
+    int dflt = rs.at(0).bits();
     int bits = size == "b" ? 8 : size == "h" ? 16 : dflt;
     std::string t = u(bits);
-    if (base == "casp") {  // casp x0, x1, x2, x3, [x4]: compare (x0, x1), store (x2, x3), old value to (x0, x1)
-        if (rs.size() != 4) throw std::runtime_error("casp: not 4 registers");  // Python's unpacking ValueError
+    if (base == "casp") {
+        if (rs.size() != 4) throw std::runtime_error("casp: not 4 registers");
         const Reg &s0 = rs[0], &s1 = rs[1], &t0 = rs[2], &t1 = rs[3];
         if (bits == 32)
             return cat("{ uint64_t e_ = uint64_t(uint32_t(", s0.r(), ")) | uint64_t(uint32_t(", s1.r(), ")) << 32; ",
                        "uint64_t n_ = uint64_t(uint32_t(", t0.r(), ")) | uint64_t(uint32_t(", t1.r(), ")) << 32; ",
-                       "__atomic_compare_exchange_n(reinterpret_cast<uint64_t*>(", addr,
-                       "), &e_, n_, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); ", s0.w("uint32_t(e_)"), " ",
+                       "nx::atomic_compare_exchange<uint64_t>(", addr, ", e_, n_); ", s0.w("uint32_t(e_)"), " ",
                        s1.w("uint32_t(e_ >> 32)"), " }");
         return cat("{ unsigned __int128 e_ = (unsigned __int128)", s1.r(), " << 64 | ", s0.r(), "; ",
                    "unsigned __int128 n_ = (unsigned __int128)", t1.r(), " << 64 | ", t0.r(), "; ",
-                   "__atomic_compare_exchange_n(reinterpret_cast<unsigned __int128*>(", addr,
-                   "), &e_, n_, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); ", s0.w("uint64_t(e_)"), " ",
-                   s1.w("uint64_t(e_ >> 64)"), " }");
+                   "nx::atomic_compare_exchange<unsigned __int128>(", addr, ", e_, n_); ",
+                   s0.w("uint64_t(e_)"), " ", s1.w("uint64_t(e_ >> 64)"), " }");
     }
-    if (base == "cas") {  // cas ws, wt, [xn]: compare ws, store wt, old value to ws
+    if (base == "cas") {
         if (rs.size() != 2) throw std::runtime_error("cas: not 2 registers");
         const Reg &rs_ = rs[0], &rt = rs[1];
-        return cat("{ ", t, " e_ = ", t, "(", rs_.r(), "); __atomic_compare_exchange_n(reinterpret_cast<", t, "*>(",
-                   addr, "), &e_, ", t, "(", rt.r(), "), false, ", "__ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); ",
-                   rs_.w("e_"), " }");
+        return cat("{ ", t, " e_ = ", t, "(", rs_.r(), "); nx::atomic_compare_exchange<", t, ">(", addr,
+                   ", e_, ", t, "(", rt.r(), ")); ", rs_.w("e_"), " }");
     }
     if (base == "swp") {
         if (rs.size() != 2) throw std::runtime_error("swp: not 2 registers");
         const Reg &rs_ = rs[0], &rt = rs[1];
-        return cat("{ ", t, " o_ = __atomic_exchange_n(reinterpret_cast<", t, "*>(", addr, "), ", t, "(", rs_.r(),
-                   "), __ATOMIC_SEQ_CST); ", rt.w("o_"), " }");
+        return cat("{ ", t, " o_ = nx::atomic_exchange<", t, ">(", addr, ", ", t, "(", rs_.r(), ")); ",
+                   rt.w("o_"), " }");
     }
     std::string op = base.substr(2);
     const Reg& rs_ = rs.at(0);
     const Reg* rt = rs.size() > 1 && starts_with(base, "ld") ? &rs[1] : nullptr;
-    std::string stmt = cat("{ using T_ = ", t, "; T_* p_ = reinterpret_cast<T_*>(", addr, "); T_ v_ = T_(", rs_.r(),
+    std::string stmt = cat("{ using T_ = ", t, "; uint64_t a_ = ", addr, "; T_ v_ = T_(", rs_.r(),
                            "); T_ o_ = ", LSE_OPS().at(op), "; ");
     return stmt + (rt ? rt->w("o_") : std::string("(void)o_;")) + " }";
 }
