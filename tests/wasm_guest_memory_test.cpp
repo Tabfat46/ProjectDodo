@@ -4,6 +4,8 @@
 #include <cassert>
 #include <cstdint>
 #include <iostream>
+#include <thread>
+#include <vector>
 
 int main() {
     constexpr uint64_t base = 0x0000000800000000ull;
@@ -60,6 +62,41 @@ int main() {
     assert(!nx::wasm::read_guest_memory(singleton_base, &guest_round_trip, sizeof(guest_round_trip)));
     nx::wasm::decommit_guest_memory(singleton_base + page, page);
     assert(!nx::wasm::read_guest_memory(singleton_base + page + 12, &guest_round_trip, sizeof(guest_round_trip)));
+
+    // The second page-table level boundary must not alias adjacent guest pages.
+    constexpr uint64_t leaf_base = 0x0000002000000000ull;
+    nx::wasm::GuestMemory leaf_memory(leaf_base, 0x10000000, 4 * page);
+    const uint64_t leaf_left = leaf_base + (nx::wasm::GuestMemory::kLeafPages - 1) * page;
+    const uint64_t leaf_right = leaf_left + page;
+    assert(leaf_memory.commit(leaf_left, page));
+    assert(leaf_memory.commit(leaf_right, page));
+    const uint32_t left_value = 0x13579BDFu, right_value = 0x2468ACE0u;
+    assert(leaf_memory.write(leaf_left + page - sizeof(left_value), &left_value, sizeof(left_value)));
+    assert(leaf_memory.write(leaf_right, &right_value, sizeof(right_value)));
+    uint32_t left_copy = 0, right_copy = 0;
+    assert(leaf_memory.read(leaf_left + page - sizeof(left_copy), &left_copy, sizeof(left_copy)));
+    assert(leaf_memory.read(leaf_right, &right_copy, sizeof(right_copy)));
+    assert(left_copy == left_value && right_copy == right_value);
+    assert(leaf_memory.pointer(leaf_left + page - 4, 8) == nullptr);
+
+    // Independent guest pages can be read/written concurrently without taking a global memory lock.
+    constexpr uint64_t concurrent_base = 0x0000003000000000ull;
+    nx::wasm::GuestMemory concurrent(concurrent_base, 8 * page, 8 * page);
+    assert(concurrent.commit(concurrent_base, 8 * page));
+    std::vector<std::thread> workers;
+    for (uint32_t worker = 0; worker < 8; ++worker) {
+        workers.emplace_back([&, worker] {
+            const uint64_t address = concurrent_base + uint64_t(worker) * page;
+            for (uint32_t iteration = 0; iteration < 20000; ++iteration) {
+                const uint32_t value = (worker << 24) | iteration;
+                uint32_t observed = 0;
+                assert(concurrent.write(address, &value, sizeof(value)));
+                assert(concurrent.read(address, &observed, sizeof(observed)));
+                assert(observed == value);
+            }
+        });
+    }
+    for (auto& worker : workers) worker.join();
 
     std::cout << "wasm guest memory: all checks passed (" << memory.resident_bytes()
               << " resident bytes)\n";
