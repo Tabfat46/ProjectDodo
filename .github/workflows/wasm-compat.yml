@@ -52,6 +52,10 @@ jobs:
           /tmp/wasm_guest_memory
       - name: Fetch portable Vulkan headers
         run: git clone --depth 1 --branch v1.4.357 https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/Vulkan-Headers
+      - name: Build MIT WebGPU Vulkan host renderer
+        run: |
+          npm install --prefix web/kwvk
+          npm run --prefix web/kwvk build
       - name: Install Emscripten
         uses: mymindstorm/setup-emsdk@v14
       - name: Compile and run real WebAssembly tests
