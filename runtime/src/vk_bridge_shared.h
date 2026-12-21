@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstring>
 #include <type_traits>
+#include <vector>
 
 #if defined(__EMSCRIPTEN__)
 #include "wasm_guest_memory.h"
@@ -32,13 +33,15 @@ VkResult enumerate(const std::vector<T>& all, uint64_t count_ptr, uint64_t out) 
     }
     uint32_t w = std::min<uint32_t>(n, uint32_t(all.size()));
 #if defined(__EMSCRIPTEN__)
-    if constexpr (std::is_pointer_v<T> && is_dispatchable_handle_v<T>) {
-        std::vector<uint64_t> guest_handles(w);
-        for (uint32_t i = 0; i < w; ++i) guest_handles[i] = reinterpret_cast<uint64_t>(all[i]);
-        if (!wasm::write_guest_memory(out, guest_handles.data(), guest_handles.size() * sizeof(uint64_t)))
-            return VK_ERROR_OUT_OF_HOST_MEMORY;
-    } else {
-        if (!wasm::write_guest_memory(out, all.data(), sizeof(T) * w)) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    if (w) {
+        if constexpr (std::is_pointer_v<T> && is_dispatchable_handle_v<T>) {
+            std::vector<uint64_t> guest_handles(w);
+            for (uint32_t i = 0; i < w; ++i) guest_handles[i] = reinterpret_cast<uint64_t>(all[i]);
+            if (!wasm::write_guest_memory(out, guest_handles.data(), guest_handles.size() * sizeof(uint64_t)))
+                return VK_ERROR_OUT_OF_HOST_MEMORY;
+        } else {
+            if (!wasm::write_guest_memory(out, all.data(), sizeof(T) * w)) return VK_ERROR_OUT_OF_HOST_MEMORY;
+        }
     }
 #else
     std::memcpy(reinterpret_cast<void*>(out), all.data(), sizeof(T) * w);
