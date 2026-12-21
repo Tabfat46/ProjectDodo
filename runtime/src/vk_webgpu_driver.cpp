@@ -1015,13 +1015,13 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties(
 }
 
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties2(VkPhysicalDevice device, VkPhysicalDeviceProperties2* properties) {
-    if (properties) vkGetPhysicalDeviceProperties(device, &properties->properties);
+    if (properties) nx::vk_webgpu::vkGetPhysicalDeviceProperties(device, &properties->properties);
 }
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures2(VkPhysicalDevice device, VkPhysicalDeviceFeatures2* features) {
-    if (features) vkGetPhysicalDeviceFeatures(device, &features->features);
+    if (features) nx::vk_webgpu::vkGetPhysicalDeviceFeatures(device, &features->features);
 }
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties2(VkPhysicalDevice device, VkPhysicalDeviceMemoryProperties2* properties) {
-    if (properties) vkGetPhysicalDeviceMemoryProperties(device, &properties->memoryProperties);
+    if (properties) nx::vk_webgpu::vkGetPhysicalDeviceMemoryProperties(device, &properties->memoryProperties);
 }
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties2KHR(VkPhysicalDevice device, VkPhysicalDeviceProperties2* properties) {
     nx::vk_webgpu::vkGetPhysicalDeviceProperties2(device, properties);
@@ -1043,7 +1043,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(VkDevice, const VkSwapchainC
     swapchain->format = info->imageFormat;
     const uint32_t image_count = std::clamp(info->minImageCount, 2u, 3u);
     swapchain->images.reserve(image_count);
-    VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    VkImageCreateInfo image_info{};
+    image_info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     image_info.imageType = VK_IMAGE_TYPE_2D;
     image_info.format = info->imageFormat;
     image_info.extent = {info->imageExtent.width, info->imageExtent.height, 1};
@@ -1108,7 +1109,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vkAcquireNextImageKHR(VkDevice, VkSwapchainKHR ha
     return VK_SUCCESS;
 }
 
-VKAPI_ATTR VkResult VKAPI_CALL vkQueuePresentKHR(VkQueue, const VkPresentInfoKHR* info) {
+VKAPI_ATTR VkResult VKAPI_CALL vkQueuePresentKHR(VkQueue queue_handle, const VkPresentInfoKHR* info) {
+    if (!get_queue(queue_handle)) return VK_ERROR_DEVICE_LOST;
     if (!info || (info->swapchainCount && (!info->pSwapchains || !info->pImageIndices)))
         return VK_ERROR_INITIALIZATION_FAILED;
     VkResult overall = VK_SUCCESS;
@@ -1151,11 +1153,12 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceSupportKHR(
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
     VkPhysicalDevice, VkSurfaceKHR, VkSurfaceCapabilitiesKHR* caps) {
     if (!caps) return VK_ERROR_INITIALIZATION_FAILED;
-    const auto [width, height] = plat::window_size();
+    uint32_t width = 0, height = 0;
+    plat::window_size(width, height);
     caps->minImageCount = 2;
     caps->maxImageCount = 3;
-    caps->currentExtent = {width > 0 ? static_cast<uint32_t>(width) : 1280u,
-                           height > 0 ? static_cast<uint32_t>(height) : 720u};
+    caps->currentExtent.width = width ? width : 1280u;
+    caps->currentExtent.height = height ? height : 720u;
     caps->minImageExtent = {1, 1};
     caps->maxImageExtent = {16384, 16384};
     caps->maxImageArrayLayers = 1;
