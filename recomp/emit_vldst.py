@@ -2,6 +2,7 @@
 emit.Emitter."""
 import re
 
+
 from .emit import VAS, Reg
 
 
@@ -22,7 +23,7 @@ class VecLdSt:
             a = f"c.x[{Reg(i.reg_name(mem.mem.base)).n}]"
         parts = [f"uint64_t a = {a};"]
         esz = bits // 8
-        lane_m = re.search(r"\}\[(\d+)\]", i.op_str)  # capstone omits the lane index on multi-register lists
+        lane_m = re.search(r"\\}}\\[(\\d+)\\]", i.op_str)  # capstone omits the lane index on multi-register lists
         if o0.vector_index != -1 or lane_m:  # single lane
             lane = o0.vector_index if o0.vector_index != -1 else int(lane_m.group(1))
             for k, r in enumerate(rs):
@@ -36,11 +37,15 @@ class VecLdSt:
                              f"for (int j = 0; j < {lanes}; j++) r_.u{bits}[j] = e_; c.v[{r.n}] = r_; }}")
         elif nstruct == 1:
             size = bits * lanes // 8
+            ty = "uint64_t" if size == 8 else "nx::V128"
             for k, r in enumerate(rs):
                 if store:
-                    parts.append(f"std::memcpy(reinterpret_cast<void*>(a + {k * size}), &c.v[{r.n}], {size});")
+                    value = f"c.v[{r.n}].u64[0]" if size == 8 else f"c.v[{r.n}]"
+                    parts.append(f"nx::st<{ty}>(a + {k * size}, {value});")
+                elif size == 8:
+                    parts.append(f"{{ nx::V128 r_ = nx::vzero(); r_.u64[0] = nx::ld<uint64_t>(a + {k * size}); c.v[{r.n}] = r_; }}")
                 else:
-                    parts.append(f"{{ nx::V128 r_ = nx::vzero(); std::memcpy(&r_, reinterpret_cast<const void*>(a + {k * size}), {size}); c.v[{r.n}] = r_; }}")
+                    parts.append(f"c.v[{r.n}] = nx::ld<nx::V128>(a + {k * size});")
         else:
             # Interleaved: element j of structure s is at a + (j * nstruct + s) * esz.
             if store:
