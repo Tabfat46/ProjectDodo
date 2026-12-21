@@ -23,6 +23,7 @@ public:
     bool read(uint64_t address, void* destination, size_t size) const;
     bool write(uint64_t address, const void* source, size_t size);
     bool zero(uint64_t address, size_t size);
+    void* pointer(uint64_t address, size_t size);
     bool contains(uint64_t address, size_t size = 1) const;
     uint64_t resident_bytes() const;
 
@@ -45,5 +46,6 @@ bool commit_guest_memory(uint64_t address, size_t size);
 void decommit_guest_memory(uint64_t address, size_t size);
 bool read_guest_memory(uint64_t address, void* destination, size_t size);
 bool write_guest_memory(uint64_t address, const void* source, size_t size);
+void* guest_memory_pointer(uint64_t address, size_t size);
 
 }  // namespace nx::wasm
