@@ -50,6 +50,7 @@ int main() {
     memory.decommit(base + page, page);
     assert(memory.resident_bytes() == 2 * page);
     assert(!memory.read(boundary, copied.data(), copied.size()));
+    assert(!memory.commit(base + page, page));  // retired pages count against the lifetime backing-store budget
 
     constexpr uint64_t singleton_base = 0x0000001000000000ull;
     assert(nx::wasm::initialize_guest_memory(singleton_base, 4 * page, 2 * page));
