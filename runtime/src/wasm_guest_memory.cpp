@@ -132,6 +132,16 @@ bool GuestMemory::write(uint64_t address, const void* source, size_t length) {
     return true;
 }
 
+void* GuestMemory::pointer(uint64_t address, size_t length) {
+    if (!length || !contains(address, length)) return nullptr;
+    const uint64_t offset = address - base_;
+    const size_t in_page = size_t(offset % kPageSize);
+    if (length > size_t(kPageSize) - in_page) return nullptr;
+    std::lock_guard lock(mutex_);
+    const Page* page = find_page(offset / kPageSize);
+    return page ? page->get() + in_page : nullptr;
+}
+
 bool GuestMemory::zero(uint64_t address, size_t length) {
     if (!contains(address, length)) return false;
     if (!length) return true;
@@ -182,6 +192,10 @@ bool write_guest_memory(uint64_t address, const void* source, size_t size) {
     return g_guest_memory && g_guest_memory->write(address, source, size);
 }
 
+void* guest_memory_pointer(uint64_t address, size_t size) {
+    return g_guest_memory ? g_guest_memory->pointer(address, size) : nullptr;
+}
+
 }  // namespace nx::wasm
 
 
@@ -193,6 +207,10 @@ bool wasm_guest_read(uint64_t address, void* destination, size_t size) {
 
 bool wasm_guest_write(uint64_t address, const void* source, size_t size) {
     return wasm::write_guest_memory(address, source, size);
+}
+
+void* wasm_guest_pointer(uint64_t address, size_t size) {
+    return wasm::guest_memory_pointer(address, size);
 }
 
 }  // namespace nx
