@@ -6,6 +6,68 @@
 
 namespace nx::vk {
 
+struct GuestVkApplicationInfo {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    uint64_t pApplicationName;
+    uint32_t applicationVersion;
+    uint32_t _padding1;
+    uint64_t pEngineName;
+    uint32_t engineVersion;
+    uint32_t apiVersion;
+};
+
+struct GuestVkInstanceCreateInfo {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkInstanceCreateFlags flags;
+    uint32_t _padding1;
+    uint64_t pApplicationInfo;
+    uint32_t enabledLayerCount;
+    uint32_t _padding2;
+    uint64_t ppEnabledLayerNames;
+    uint32_t enabledExtensionCount;
+    uint32_t _padding3;
+    uint64_t ppEnabledExtensionNames;
+};
+
+struct GuestVkDeviceQueueCreateInfo {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkDeviceQueueCreateFlags flags;
+    uint32_t queueFamilyIndex;
+    uint32_t queueCount;
+    uint32_t _padding1;
+    uint64_t pQueuePriorities;
+};
+
+struct GuestVkDeviceCreateInfo {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkDeviceCreateFlags flags;
+    uint32_t queueCreateInfoCount;
+    uint32_t _padding1;
+    uint64_t pQueueCreateInfos;
+    uint32_t enabledLayerCount;
+    uint32_t _padding2;
+    uint64_t ppEnabledLayerNames;
+    uint32_t enabledExtensionCount;
+    uint32_t _padding3;
+    uint64_t ppEnabledExtensionNames;
+    uint64_t pEnabledFeatures;
+};
+
+struct GuestVkQueueFamilyProperties2 {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkQueueFamilyProperties queueFamilyProperties;
+};
+
 struct GuestVkMemoryAllocateInfo {
     VkStructureType sType;
     uint32_t _padding0;
@@ -81,6 +143,11 @@ struct GuestVkMemoryRequirements2 {
     VkMemoryRequirements memoryRequirements;
 };
 
+static_assert(sizeof(GuestVkApplicationInfo) == 48);
+static_assert(sizeof(GuestVkInstanceCreateInfo) == 64);
+static_assert(sizeof(GuestVkDeviceQueueCreateInfo) == 40);
+static_assert(sizeof(GuestVkDeviceCreateInfo) == 72);
+static_assert(sizeof(GuestVkQueueFamilyProperties2) == 40);
 static_assert(sizeof(GuestVkMemoryAllocateInfo) == 32);
 static_assert(sizeof(GuestVkMappedMemoryRange) == 40);
 static_assert(sizeof(GuestVkMemoryMapInfo) == 48);
