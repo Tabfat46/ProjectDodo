@@ -60,41 +60,49 @@ bool GuestMemory::commit(uint64_t address, size_t length) {
     const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
     std::lock_guard lock(allocation_mutex_);
 
+    struct PendingBlock {
+        uint64_t first_page;
+        uint64_t page_count;
+        std::unique_ptr<std::byte[]> bytes;
+    };
+    std::vector<PendingBlock> pending;
     uint64_t missing_count = 0;
-    for (uint64_t index = first;; ++index) {
-        if (!page_for(index)) ++missing_count;
-        if (index == last) break;
-    }
-    // Decommitted pages are retired, not freed, because a concurrent reader may still hold a direct pointer.
-    // Bound total allocated backing as well as currently committed pages so repeated map/unmap cannot exceed the cap.
-    const uint64_t allocated = owned_pages_.size();
-    const uint64_t page_budget = resident_limit_ / kPageSize;
-    if (allocated > page_budget || missing_count > page_budget - allocated) return false;
-
     try {
-        owned_pages_.reserve(owned_pages_.size() + static_cast<size_t>(missing_count));
-        // Allocate every page before publishing any of them, preserving all-or-nothing commit semantics.
-        std::vector<std::pair<uint64_t, std::unique_ptr<std::byte[]>>> pending;
-        pending.reserve(static_cast<size_t>(missing_count));
-        for (uint64_t index = first;; ++index) {
-            if (!page_for(index)) {
-                std::unique_ptr<std::byte[]> page(new (std::nothrow) std::byte[kPageSize]{});
-                if (!page) return false;
-                pending.emplace_back(index, std::move(page));
+        // Allocate one contiguous host block for each run of missing guest pages. This lets large guest buffers
+        // (vertex data, textures, movie buffers) be exposed as one host span when their commit was contiguous.
+        for (uint64_t index = first; index <= last;) {
+            if (page_for(index)) {
+                ++index;
+                continue;
             }
-            if (index == last) break;
+            const uint64_t run_first = index;
+            do {
+                ++missing_count;
+                ++index;
+            } while (index <= last && !page_for(index));
+            const uint64_t run_pages = index - run_first;
+            const size_t run_bytes = static_cast<size_t>(run_pages * kPageSize);
+            std::unique_ptr<std::byte[]> block(new (std::nothrow) std::byte[run_bytes]{});
+            if (!block) return false;
+            pending.push_back({run_first, run_pages, std::move(block)});
         }
 
-        // Create any missing leaf tables before publishing page pointers.
-        const uint64_t first_leaf = first / kLeafPages;
-        const uint64_t last_leaf = last / kLeafPages;
+        const uint64_t page_budget = resident_limit_ / kPageSize;
+        if (allocated_pages_ > page_budget || missing_count > page_budget - allocated_pages_) return false;
+
+        // Make the leaf tables needed by the pending runs before publishing any page pointers.
         std::vector<std::pair<size_t, std::unique_ptr<Leaf>>> pending_leaves;
-        for (uint64_t index = first_leaf; index <= last_leaf; ++index) {
-            if (!leaves_[static_cast<size_t>(index)].load(std::memory_order_acquire)) {
-                auto leaf = std::make_unique<Leaf>();
-                pending_leaves.emplace_back(static_cast<size_t>(index), std::move(leaf));
+        for (const PendingBlock& block : pending) {
+            const uint64_t block_last = block.first_page + block.page_count - 1;
+            for (uint64_t index = block.first_page; index <= block_last;) {
+                const size_t leaf_index = static_cast<size_t>(index / kLeafPages);
+                if (!leaves_[leaf_index].load(std::memory_order_acquire) &&
+                    (pending_leaves.empty() || pending_leaves.back().first != leaf_index))
+                    pending_leaves.emplace_back(leaf_index, std::make_unique<Leaf>());
+                index = std::min<uint64_t>(block_last + 1, (uint64_t(leaf_index) + 1) * kLeafPages);
             }
         }
+        owned_blocks_.reserve(owned_blocks_.size() + pending.size());
         owned_leaves_.reserve(owned_leaves_.size() + pending_leaves.size());
 
         for (auto& entry : pending_leaves) {
@@ -102,13 +110,17 @@ bool GuestMemory::commit(uint64_t address, size_t length) {
             owned_leaves_.push_back(std::move(entry.second));
             leaves_[entry.first].store(raw, std::memory_order_release);
         }
-        for (auto& entry : pending) {
-            const uint64_t index = entry.first;
-            std::byte* raw = entry.second.get();
-            owned_pages_.push_back(std::move(entry.second));
-            Leaf* leaf = leaf_for(index);
-            leaf->pages[static_cast<size_t>(index % kLeafPages)].store(raw, std::memory_order_release);
+        for (auto& block : pending) {
+            std::byte* base = block.bytes.get();
+            owned_blocks_.push_back(std::move(block.bytes));
+            for (uint64_t page = 0; page < block.page_count; ++page) {
+                const uint64_t index = block.first_page + page;
+                Leaf* leaf = leaf_for(index);
+                leaf->pages[static_cast<size_t>(index % kLeafPages)].store(
+                    base + static_cast<size_t>(page * kPageSize), std::memory_order_release);
+            }
         }
+        allocated_pages_ += missing_count;
         resident_pages_.fetch_add(missing_count, std::memory_order_relaxed);
     } catch (...) {
         return false;
@@ -182,10 +194,15 @@ bool GuestMemory::write(uint64_t address, const void* source, size_t length) {
 void* GuestMemory::pointer(uint64_t address, size_t length) {
     if (!length || !contains(address, length)) return nullptr;
     const uint64_t offset = address - base_;
-    const size_t in_page = size_t(offset % kPageSize);
-    if (length > size_t(kPageSize) - in_page) return nullptr;
-    std::byte* page = page_for(offset / kPageSize);
-    return page ? page + in_page : nullptr;
+    const uint64_t first = offset / kPageSize;
+    const uint64_t last = (offset + uint64_t(length) - 1) / kPageSize;
+    std::byte* first_page = page_for(first);
+    if (!first_page) return nullptr;
+    for (uint64_t index = first + 1; index <= last; ++index) {
+        std::byte* page = page_for(index);
+        if (!page || page != first_page + static_cast<size_t>((index - first) * kPageSize)) return nullptr;
+    }
+    return first_page + size_t(offset % kPageSize);
 }
 
 bool GuestMemory::zero(uint64_t address, size_t length) {
