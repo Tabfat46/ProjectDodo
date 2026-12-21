@@ -832,7 +832,7 @@ void trace_tree(const Pane* p, int depth) {
     const nn::util::IntrusiveListNode* head = &p->children;
     int n = 0;
     for (auto node = head->next; node && node != head && n < 64; node = node->next, n++)
-        trace_tree(reinterpret_cast<const Pane*>(uintptr_t(node) - offsetof(Pane, link)), depth + 1);
+        trace_tree(reinterpret_cast<const Pane*>(uintptr_t(static_cast<const nn::util::IntrusiveListNode*>(node)) - offsetof(Pane, link)), depth + 1);
 }
 
 // ---- What the edge rule leaves in place (#121), and where the moved panes are (#103's scissors) ----
@@ -886,7 +886,7 @@ void subtree_span(const Pane* p, bool y_axis, float& lo, float& hi, int depth, i
     if (depth >= 4) return;
     const nn::util::IntrusiveListNode* head = &p->children;
     for (auto node = head->next; node && node != head && budget > 0; node = node->next, budget--)
-        subtree_span(reinterpret_cast<const Pane*>(uintptr_t(node) - offsetof(Pane, link)), y_axis, lo, hi, depth + 1, budget);
+        subtree_span(reinterpret_cast<const Pane*>(uintptr_t(static_cast<const nn::util::IntrusiveListNode*>(node)) - offsetof(Pane, link)), y_axis, lo, hi, depth + 1, budget);
 }
 
 // main+27d4c0, nn::ui2d::Pane::Calculate(this = x0, DrawInfo&, CalculateContext&, bool), before its first instruction.
@@ -934,7 +934,7 @@ void pane_calculate(CPU& c) {
         const nn::util::IntrusiveListNode* head = &q->children;
         int count = 0;
         for (auto node = head->next; node && node != head && count < 64; node = node->next, count++)
-            if (named(reinterpret_cast<const Pane*>(uintptr_t(node) - offsetof(Pane, link)), n)) return true;
+            if (named(reinterpret_cast<const Pane*>(uintptr_t(static_cast<const nn::util::IntrusiveListNode*>(node)) - offsetof(Pane, link)), n)) return true;
         return false;
     };
     const Pane* up = p->parent;
