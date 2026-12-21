@@ -112,6 +112,9 @@ int main() {
     assert(leaf_memory.read(leaf_right, &right_copy, sizeof(right_copy)));
     assert(left_copy == left_value && right_copy == right_value);
     assert(leaf_memory.pointer(leaf_left + page - 4, 8) == nullptr);
+    nx::wasm::GuestMemory leaf_contiguous(leaf_base, 0x10000000, 2 * page);
+    assert(leaf_contiguous.commit(leaf_left, 2 * page));
+    assert(leaf_contiguous.pointer(leaf_left + page - 4, 8) != nullptr);
 
     // Independent guest pages can be read/written concurrently without taking a global memory lock.
     constexpr uint64_t concurrent_base = 0x0000003000000000ull;
