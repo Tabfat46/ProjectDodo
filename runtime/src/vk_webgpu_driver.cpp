@@ -1270,4 +1270,91 @@ VKAPI_ATTR VkResult VKAPI_CALL vkUnmapMemory2KHR(VkDevice device, const VkMemory
     return nx::vk_webgpu::vkUnmapMemory2(device, info);
 }
 
-}  // namespace nx::vk_webgpu
+namespace {
+PFN_vkVoidFunction lookup_webgpu_proc(const char* name) {
+    if (!name) return nullptr;
+#define VK_WEBGPU_PROC(fn) if (std::strcmp(name, #fn) == 0) return reinterpret_cast<PFN_vkVoidFunction>(&nx::vk_webgpu::fn)
+    VK_WEBGPU_PROC(vkGetInstanceProcAddr);
+    VK_WEBGPU_PROC(vkGetDeviceProcAddr);
+    VK_WEBGPU_PROC(vkCreateInstance);
+    VK_WEBGPU_PROC(vkDestroyInstance);
+    VK_WEBGPU_PROC(vkEnumerateInstanceExtensionProperties);
+    VK_WEBGPU_PROC(vkEnumerateInstanceLayerProperties);
+    VK_WEBGPU_PROC(vkEnumeratePhysicalDevices);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceProperties);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceFeatures);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceMemoryProperties);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceQueueFamilyProperties);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceQueueFamilyProperties2);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceQueueFamilyProperties2KHR);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceFormatProperties);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceImageFormatProperties);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceProperties2);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceProperties2KHR);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceFeatures2);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceFeatures2KHR);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceMemoryProperties2);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceMemoryProperties2KHR);
+    VK_WEBGPU_PROC(vkEnumerateDeviceExtensionProperties);
+    VK_WEBGPU_PROC(vkCreateDevice);
+    VK_WEBGPU_PROC(vkDestroyDevice);
+    VK_WEBGPU_PROC(vkGetDeviceQueue);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceSurfaceSupportKHR);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceSurfaceCapabilitiesKHR);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceSurfaceFormatsKHR);
+    VK_WEBGPU_PROC(vkGetPhysicalDeviceSurfacePresentModesKHR);
+    VK_WEBGPU_PROC(vkDestroySurfaceKHR);
+    VK_WEBGPU_PROC(vkCreateSwapchainKHR);
+    VK_WEBGPU_PROC(vkDestroySwapchainKHR);
+    VK_WEBGPU_PROC(vkGetSwapchainImagesKHR);
+    VK_WEBGPU_PROC(vkAcquireNextImageKHR);
+    VK_WEBGPU_PROC(vkQueuePresentKHR);
+    VK_WEBGPU_PROC(vkQueueWaitIdle);
+    VK_WEBGPU_PROC(vkDeviceWaitIdle);
+    VK_WEBGPU_PROC(vkAllocateMemory);
+    VK_WEBGPU_PROC(vkFreeMemory);
+    VK_WEBGPU_PROC(vkMapMemory);
+    VK_WEBGPU_PROC(vkUnmapMemory);
+    VK_WEBGPU_PROC(vkMapMemory2);
+    VK_WEBGPU_PROC(vkMapMemory2KHR);
+    VK_WEBGPU_PROC(vkUnmapMemory2);
+    VK_WEBGPU_PROC(vkUnmapMemory2KHR);
+    VK_WEBGPU_PROC(vkFlushMappedMemoryRanges);
+    VK_WEBGPU_PROC(vkInvalidateMappedMemoryRanges);
+    VK_WEBGPU_PROC(vkGetDeviceMemoryCommitment);
+    VK_WEBGPU_PROC(vkCreateBuffer);
+    VK_WEBGPU_PROC(vkDestroyBuffer);
+    VK_WEBGPU_PROC(vkGetBufferMemoryRequirements);
+    VK_WEBGPU_PROC(vkGetBufferMemoryRequirements2);
+    VK_WEBGPU_PROC(vkGetBufferMemoryRequirements2KHR);
+    VK_WEBGPU_PROC(vkBindBufferMemory);
+    VK_WEBGPU_PROC(vkBindBufferMemory2);
+    VK_WEBGPU_PROC(vkBindBufferMemory2KHR);
+    VK_WEBGPU_PROC(vkCreateImage);
+    VK_WEBGPU_PROC(vkDestroyImage);
+    VK_WEBGPU_PROC(vkCreateImageView);
+    VK_WEBGPU_PROC(vkDestroyImageView);
+    VK_WEBGPU_PROC(vkCreateSampler);
+    VK_WEBGPU_PROC(vkDestroySampler);
+    VK_WEBGPU_PROC(vkCreateShaderModule);
+    VK_WEBGPU_PROC(vkDestroyShaderModule);
+    VK_WEBGPU_PROC(vkGetImageMemoryRequirements);
+    VK_WEBGPU_PROC(vkGetImageMemoryRequirements2);
+    VK_WEBGPU_PROC(vkGetImageMemoryRequirements2KHR);
+    VK_WEBGPU_PROC(vkBindImageMemory);
+    VK_WEBGPU_PROC(vkBindImageMemory2);
+    VK_WEBGPU_PROC(vkBindImageMemory2KHR);
+#undef VK_WEBGPU_PROC
+    return nullptr;
+}
+}  // namespace
+
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance, const char* name) {
+    return lookup_webgpu_proc(name);
+}
+
+VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr(VkDevice, const char* name) {
+    return lookup_webgpu_proc(name);
+}
+
+}  // namespace nx::vk_webgpu}  // namespace nx::vk_webgpu
