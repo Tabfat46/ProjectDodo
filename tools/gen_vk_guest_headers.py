@@ -66,23 +66,36 @@ def patch_header(text: str) -> tuple[str, int]:
     output: list[str] = []
     depth = 0
     in_vk_struct = False
+    pending_struct = False
     changed = 0
     for line in text.splitlines(keepends=True):
-        if not in_vk_struct and STRUCT_START.search(line) and "{" in line:
-            in_vk_struct = True
-            depth = line.count("{") - line.count("}")
+        if not in_vk_struct:
+            if STRUCT_START.search(line):
+                if "{" in line:
+                    in_vk_struct = True
+                    depth = line.count("{") - line.count("}")
+                else:
+                    pending_struct = True
+                output.append(line)
+                continue
+            if pending_struct:
+                output.append(line)
+                if "{" in line:
+                    in_vk_struct = True
+                    depth = line.count("{") - line.count("}")
+                    pending_struct = False
+                elif ";" in line:
+                    pending_struct = False
+                continue
             output.append(line)
             continue
-        if in_vk_struct:
-            patched, did_change = patch_member(line)
-            output.append(patched)
-            changed += int(did_change)
-            depth += line.count("{") - line.count("}")
-            if depth <= 0:
-                in_vk_struct = False
-                depth = 0
-        else:
-            output.append(line)
+        patched, did_change = patch_member(line)
+        output.append(patched)
+        changed += int(did_change)
+        depth += line.count("{") - line.count("}")
+        if depth <= 0:
+            in_vk_struct = False
+            depth = 0
     return "".join(output), changed
 
 
