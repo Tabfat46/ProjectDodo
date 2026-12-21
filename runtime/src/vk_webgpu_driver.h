@@ -15,5 +15,6 @@ VkResult invalidate_guest_memory_ranges(uint32_t count, const VkMappedMemoryRang
 void get_device_memory_commitment(VkDeviceMemory memory, VkDeviceSize* committed);
 uint64_t device_memory_guest_address(VkDeviceMemory memory);
 VkDeviceSize device_memory_size(VkDeviceMemory memory);
+void flush_mapped_buffers();
 
 }  // namespace nx::vk_webgpu
