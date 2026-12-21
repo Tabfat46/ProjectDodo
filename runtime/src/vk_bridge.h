@@ -14,6 +14,11 @@
 
 #include <cstring>
 #include <string>
+#include <type_traits>
+
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
 
 #include <nx/runtime.h>
 
@@ -23,12 +28,31 @@ namespace nx::vk {
 
 using nx::CPU;
 
-// A 64-bit register value as the parameter type (pointers, handles, integers, enums, flags).
+// Dispatchable Vulkan handles are host pointers; all other pointers in guest registers are
+// 64-bit guest virtual addresses and must be mapped into the browser's sparse guest memory.
+template <typename T>
+inline constexpr bool is_dispatchable_handle_v =
+    std::is_same_v<T, VkInstance> || std::is_same_v<T, VkPhysicalDevice> ||
+    std::is_same_v<T, VkDevice> || std::is_same_v<T, VkQueue> ||
+    std::is_same_v<T, VkCommandBuffer>;
+
+// A 64-bit guest register value as the parameter type (pointers, handles, integers, enums, flags).
 template <typename T>
 inline T arg(uint64_t v) {
-    T r;
-    std::memcpy(&r, &v, sizeof(T));
-    return r;
+#if defined(__EMSCRIPTEN__)
+    if constexpr (std::is_pointer_v<T> && !is_dispatchable_handle_v<T>) {
+        using Pointee = std::remove_pointer_t<T>;
+        using Base = std::remove_cv_t<Pointee>;
+        const size_t length = std::is_void_v<Base> ? 1 :
+            (is_dispatchable_handle_v<Base> ? sizeof(uint64_t) : sizeof(Pointee));
+        void* mapped = wasm::guest_memory_pointer(v, length);
+        if (!mapped) __builtin_trap();
+        return reinterpret_cast<T>(mapped);
+    }
+#endif
+    T result{};
+    std::memcpy(&result, &v, sizeof(T));
+    return result;
 }
 
 // Arguments past the eighth integer/float register live in 8-byte stack slots.
