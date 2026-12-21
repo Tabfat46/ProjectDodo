@@ -140,7 +140,6 @@ struct GuestVkSwapchainCreateInfoKHR {
     VkCompositeAlphaFlagBitsKHR compositeAlpha;
     VkPresentModeKHR presentMode;
     VkBool32 clipped;
-    uint32_t _padding3;
     VkSwapchainKHR oldSwapchain;
 };
 
