@@ -1,5 +1,6 @@
 #include "vk_webgpu_driver.h"
 #include "vk_webgpu_protocol.h"
+#include "vk_guest_structs.h"
 #include "wasm_guest_memory.h"
 
 #include <cassert>
