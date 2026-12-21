@@ -8,8 +8,9 @@
 
 namespace nx::wasm {
 
-// Sparse backing store for Horizon guest addresses in wasm32 builds. Guest addresses
+// Sparse backing-store building block for a future wasm32 runtime. Guest addresses
 // remain 64-bit values; only resident 64 KiB pages consume WebAssembly linear memory.
+// This is not yet wired into nx::CPU or the platform runtime.
 class GuestMemory {
 public:
     static constexpr uint64_t kPageSize = 64 * 1024;
