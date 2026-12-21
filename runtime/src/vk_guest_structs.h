@@ -119,6 +119,88 @@ struct GuestVkBufferCreateInfo {
     uint64_t pQueueFamilyIndices;
 };
 
+struct GuestVkImageCreateInfo {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkImageCreateFlags flags;
+    VkImageType imageType;
+    VkFormat format;
+    VkExtent3D extent;
+    uint32_t mipLevels;
+    uint32_t arrayLayers;
+    VkSampleCountFlagBits samples;
+    VkImageTiling tiling;
+    VkImageUsageFlags usage;
+    VkSharingMode sharingMode;
+    uint32_t queueFamilyIndexCount;
+    uint32_t _padding1;
+    uint64_t pQueueFamilyIndices;
+    VkImageLayout initialLayout;
+    uint32_t _padding2;
+};
+
+struct GuestVkImageViewCreateInfo {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkImageViewCreateFlags flags;
+    uint32_t _padding1;
+    VkImage image;
+    VkImageViewType viewType;
+    VkFormat format;
+    VkComponentMapping components;
+    VkImageSubresourceRange subresourceRange;
+};
+
+struct GuestVkSamplerCreateInfo {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkSamplerCreateFlags flags;
+    VkFilter magFilter;
+    VkFilter minFilter;
+    VkSamplerMipmapMode mipmapMode;
+    VkSamplerAddressMode addressModeU;
+    VkSamplerAddressMode addressModeV;
+    VkSamplerAddressMode addressModeW;
+    float mipLodBias;
+    VkBool32 anisotropyEnable;
+    float maxAnisotropy;
+    VkBool32 compareEnable;
+    VkCompareOp compareOp;
+    float minLod;
+    float maxLod;
+    VkBorderColor borderColor;
+    VkBool32 unnormalizedCoordinates;
+};
+
+struct GuestVkShaderModuleCreateInfo {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkShaderModuleCreateFlags flags;
+    uint32_t _padding1;
+    uint64_t codeSize;
+    uint64_t pCode;
+};
+
+struct GuestVkImageMemoryRequirementsInfo2 {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkImage image;
+};
+
+struct GuestVkBindImageMemoryInfo {
+    VkStructureType sType;
+    uint32_t _padding0;
+    uint64_t pNext;
+    VkImage image;
+    VkDeviceMemory memory;
+    VkDeviceSize memoryOffset;
+};
+
 struct GuestVkBufferMemoryRequirementsInfo2 {
     VkStructureType sType;
     uint32_t _padding0;
@@ -152,6 +234,12 @@ static_assert(sizeof(GuestVkMappedMemoryRange) == 40);
 static_assert(sizeof(GuestVkMemoryMapInfo) == 48);
 static_assert(sizeof(GuestVkMemoryUnmapInfo) == 32);
 static_assert(sizeof(GuestVkBufferCreateInfo) == 56);
+static_assert(sizeof(GuestVkImageCreateInfo) == 88);
+static_assert(sizeof(GuestVkImageViewCreateInfo) == 80);
+static_assert(sizeof(GuestVkSamplerCreateInfo) == 80);
+static_assert(sizeof(GuestVkShaderModuleCreateInfo) == 40);
+static_assert(sizeof(GuestVkImageMemoryRequirementsInfo2) == 24);
+static_assert(sizeof(GuestVkBindImageMemoryInfo) == 40);
 static_assert(sizeof(GuestVkBufferMemoryRequirementsInfo2) == 24);
 static_assert(sizeof(GuestVkBindBufferMemoryInfo) == 40);
 static_assert(sizeof(GuestVkMemoryRequirements2) == 40);
