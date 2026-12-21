@@ -674,6 +674,365 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory2KHR(VkDevice device, uint32_t c
     return nx::vk_webgpu::vkBindImageMemory2(device, count, infos);
 }
 
+namespace {
+template <typename T, size_t N>
+VkResult enumerate_host(const T (&available)[N], uint32_t* count, T* output) {
+    if (!count) return VK_ERROR_INITIALIZATION_FAILED;
+    if (!output) {
+        *count = static_cast<uint32_t>(N);
+        return VK_SUCCESS;
+    }
+    const uint32_t written = std::min(*count, static_cast<uint32_t>(N));
+    std::copy_n(std::begin(available), written, output);
+    *count = written;
+    return written < N ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
+VkQueueFamilyProperties web_queue_family_properties() {
+    VkQueueFamilyProperties properties{};
+    properties.queueFlags = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT;
+    properties.queueCount = 1;
+    properties.timestampValidBits = 64;
+    properties.minImageTransferGranularity = {1, 1, 1};
+    return properties;
+}
+
+void fill_web_features(VkPhysicalDeviceFeatures& f) {
+    std::memset(&f, 0, sizeof(f));
+    f.robustBufferAccess = VK_TRUE;
+    f.fullDrawIndexUint32 = VK_TRUE;
+    f.imageCubeArray = VK_TRUE;
+    f.independentBlend = VK_TRUE;
+    f.multiDrawIndirect = VK_TRUE;
+    f.drawIndirectFirstInstance = VK_TRUE;
+    f.depthClamp = VK_TRUE;
+    f.depthBiasClamp = VK_TRUE;
+    f.samplerAnisotropy = VK_TRUE;
+}
+
+void fill_web_memory_properties(VkPhysicalDeviceMemoryProperties& p) {
+    std::memset(&p, 0, sizeof(p));
+    p.memoryTypeCount = 2;
+    p.memoryTypes[0].propertyFlags = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    p.memoryTypes[0].heapIndex = 0;
+    p.memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    p.memoryTypes[1].heapIndex = 0;
+    p.memoryHeapCount = 1;
+    p.memoryHeaps[0].size = 2ull * 1024 * 1024 * 1024;
+    p.memoryHeaps[0].flags = VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
+}
+
+void fill_web_properties(VkPhysicalDeviceProperties& p) {
+    std::memset(&p, 0, sizeof(p));
+    p.apiVersion = VK_API_VERSION_1_1;
+    p.driverVersion = 1;
+    p.vendorID = 0x1AE0;
+    p.deviceID = 1;
+    p.deviceType = VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+    std::strncpy(p.deviceName, "Project Dodo WebGPU", sizeof(p.deviceName) - 1);
+    auto& l = p.limits;
+    l.maxImageDimension1D = 8192;
+    l.maxImageDimension2D = 8192;
+    l.maxImageDimension3D = 2048;
+    l.maxImageDimensionCube = 8192;
+    l.maxImageArrayLayers = 256;
+    l.maxTexelBufferElements = 1u << 27;
+    l.maxUniformBufferRange = 65536;
+    l.maxStorageBufferRange = 1u << 27;
+    l.maxPushConstantsSize = 128;
+    l.maxMemoryAllocationCount = 4096;
+    l.maxSamplerAllocationCount = 4000;
+    l.bufferImageGranularity = 256;
+    l.maxBoundDescriptorSets = 8;
+    l.maxPerStageDescriptorSamplers = 16;
+    l.maxPerStageDescriptorUniformBuffers = 12;
+    l.maxPerStageDescriptorStorageBuffers = 8;
+    l.maxPerStageDescriptorSampledImages = 16;
+    l.maxPerStageDescriptorStorageImages = 8;
+    l.maxPerStageDescriptorInputAttachments = 8;
+    l.maxPerStageResources = 128;
+    l.maxDescriptorSetSamplers = 16;
+    l.maxDescriptorSetUniformBuffers = 12;
+    l.maxDescriptorSetUniformBuffersDynamic = 8;
+    l.maxDescriptorSetStorageBuffers = 8;
+    l.maxDescriptorSetStorageBuffersDynamic = 4;
+    l.maxDescriptorSetSampledImages = 16;
+    l.maxDescriptorSetStorageImages = 8;
+    l.maxDescriptorSetInputAttachments = 8;
+    l.maxVertexInputAttributes = 16;
+    l.maxVertexInputBindings = 16;
+    l.maxVertexInputAttributeOffset = 2047;
+    l.maxVertexInputBindingStride = 2048;
+    l.maxVertexOutputComponents = 64;
+    l.maxFragmentInputComponents = 64;
+    l.maxFragmentOutputAttachments = 8;
+    l.maxFragmentCombinedOutputResources = 16;
+    l.maxComputeSharedMemorySize = 16384;
+    l.maxComputeWorkGroupCount[0] = 65535;
+    l.maxComputeWorkGroupCount[1] = 65535;
+    l.maxComputeWorkGroupCount[2] = 65535;
+    l.maxComputeWorkGroupInvocations = 256;
+    l.maxComputeWorkGroupSize[0] = 256;
+    l.maxComputeWorkGroupSize[1] = 256;
+    l.maxComputeWorkGroupSize[2] = 64;
+    l.subPixelPrecisionBits = 8;
+    l.subTexelPrecisionBits = 8;
+    l.mipmapPrecisionBits = 8;
+    l.maxDrawIndexedIndexValue = UINT32_MAX;
+    l.maxDrawIndirectCount = UINT32_MAX;
+    l.maxSamplerLodBias = 16.0f;
+    l.maxSamplerAnisotropy = 16.0f;
+    l.maxViewports = 1;
+    l.maxViewportDimensions[0] = 8192;
+    l.maxViewportDimensions[1] = 8192;
+    l.viewportBoundsRange[0] = -32768.0f;
+    l.viewportBoundsRange[1] = 32767.0f;
+    l.minMemoryMapAlignment = 256;
+    l.minTexelBufferOffsetAlignment = 16;
+    l.minUniformBufferOffsetAlignment = 256;
+    l.minStorageBufferOffsetAlignment = 256;
+    l.maxFramebufferWidth = 8192;
+    l.maxFramebufferHeight = 8192;
+    l.maxFramebufferLayers = 256;
+    l.framebufferColorSampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    l.framebufferDepthSampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    l.framebufferStencilSampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    l.framebufferNoAttachmentsSampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    l.maxColorAttachments = 8;
+    l.sampledImageColorSampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    l.sampledImageIntegerSampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    l.sampledImageDepthSampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    l.sampledImageStencilSampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    l.storageImageSampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    l.maxSampleMaskWords = 1;
+    l.timestampComputeAndGraphics = VK_TRUE;
+    l.timestampPeriod = 1.0f;
+    l.maxClipDistances = 0;
+    l.maxCullDistances = 0;
+    l.maxCombinedClipAndCullDistances = 0;
+    l.discreteQueuePriorities = 2;
+    l.pointSizeRange[0] = l.pointSizeRange[1] = 1.0f;
+    l.lineWidthRange[0] = l.lineWidthRange[1] = 1.0f;
+    l.pointSizeGranularity = 1.0f;
+    l.lineWidthGranularity = 1.0f;
+    l.strictLines = VK_TRUE;
+    l.standardSampleLocations = VK_TRUE;
+    l.optimalBufferCopyOffsetAlignment = 4;
+    l.optimalBufferCopyRowPitchAlignment = 256;
+    l.nonCoherentAtomSize = 256;
+}
+}  // namespace
+
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateInstance(const VkInstanceCreateInfo* info,
+    const VkAllocationCallbacks*, VkInstance* output) {
+    if (!info || !output) return VK_ERROR_INITIALIZATION_FAILED;
+    auto* instance = new (std::nothrow) Instance;
+    auto* physical = new (std::nothrow) PhysicalDevice;
+    if (!instance || !physical) {
+        delete instance;
+        delete physical;
+        return VK_ERROR_OUT_OF_HOST_MEMORY;
+    }
+    instance->physical = physical;
+    physical->instance = instance;
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_instances.push_back(instance);
+        g_physical_devices.push_back(physical);
+    }
+    *output = make_handle<VkInstance>(instance);
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkDestroyInstance(VkInstance handle, const VkAllocationCallbacks*) {
+    Instance* instance = get_instance(handle);
+    if (!instance) return;
+    PhysicalDevice* physical = instance->physical;
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_instances.erase(std::remove(g_instances.begin(), g_instances.end(), instance), g_instances.end());
+        if (physical) g_physical_devices.erase(std::remove(g_physical_devices.begin(), g_physical_devices.end(), physical), g_physical_devices.end());
+    }
+    delete physical;
+    delete instance;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceExtensionProperties(const char* layer, uint32_t* count,
+                                                                       VkExtensionProperties* output) {
+    if (layer) return VK_ERROR_LAYER_NOT_PRESENT;
+    static constexpr VkExtensionProperties extensions[] = {
+        {"VK_KHR_surface", 25},
+        {"VK_KHR_get_physical_device_properties2", 2},
+    };
+    return enumerate_host(extensions, count, output);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceLayerProperties(uint32_t* count, VkLayerProperties* output) {
+    if (!count) return VK_ERROR_INITIALIZATION_FAILED;
+    if (!output) { *count = 0; return VK_SUCCESS; }
+    *count = 0;
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkEnumeratePhysicalDevices(VkInstance handle, uint32_t* count, VkPhysicalDevice* output) {
+    Instance* instance = get_instance(handle);
+    if (!instance || !count) return VK_ERROR_INITIALIZATION_FAILED;
+    VkPhysicalDevice physical = make_handle<VkPhysicalDevice>(instance->physical);
+    return enumerate_host(&physical, count, output);
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties(VkPhysicalDevice, VkPhysicalDeviceProperties* properties) {
+    if (properties) fill_web_properties(*properties);
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures(VkPhysicalDevice, VkPhysicalDeviceFeatures* features) {
+    if (features) fill_web_features(*features);
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice, VkPhysicalDeviceMemoryProperties* properties) {
+    if (properties) fill_web_memory_properties(*properties);
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice, uint32_t* count,
+                                                                      VkQueueFamilyProperties* properties) {
+    if (!count) return;
+    if (!properties) { *count = 1; return; }
+    if (*count) {
+        properties[0] = web_queue_family_properties();
+        *count = 1;
+    } else {
+        *count = 0;
+    }
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceQueueFamilyProperties2(VkPhysicalDevice, uint32_t* count,
+                                                                       VkQueueFamilyProperties2* properties) {
+    if (!count) return;
+    if (!properties) { *count = 1; return; }
+    if (*count) {
+        properties[0].queueFamilyProperties = web_queue_family_properties();
+        *count = 1;
+    } else {
+        *count = 0;
+    }
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceQueueFamilyProperties2KHR(VkPhysicalDevice device, uint32_t* count,
+                                                                          VkQueueFamilyProperties2* properties) {
+    nx::vk_webgpu::vkGetPhysicalDeviceQueueFamilyProperties2(device, count, properties);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateDeviceExtensionProperties(VkPhysicalDevice, const char* layer,
+                                                                      uint32_t* count, VkExtensionProperties* output) {
+    if (layer) return VK_ERROR_LAYER_NOT_PRESENT;
+    static constexpr VkExtensionProperties extensions[] = {
+        {"VK_KHR_swapchain", 70},
+        {"VK_KHR_bind_memory2", 1},
+        {"VK_KHR_get_memory_requirements2", 1},
+        {"VK_KHR_dedicated_allocation", 3},
+        {"VK_KHR_maintenance1", 2},
+        {"VK_KHR_maintenance2", 1},
+        {"VK_KHR_maintenance3", 1},
+    };
+    return enumerate_host(extensions, count, output);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(VkPhysicalDevice physical, const VkDeviceCreateInfo* info,
+                                                const VkAllocationCallbacks*, VkDevice* output) {
+    if (!get_physical_device(physical) || !info || !output) return VK_ERROR_INITIALIZATION_FAILED;
+    auto* device = new (std::nothrow) Device;
+    auto* queue = new (std::nothrow) Queue;
+    if (!device || !queue) {
+        delete device;
+        delete queue;
+        return VK_ERROR_OUT_OF_HOST_MEMORY;
+    }
+    device->physical = get_physical_device(physical);
+    device->queue = queue;
+    queue->device = device;
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_devices.push_back(device);
+        g_queues.push_back(queue);
+    }
+    *output = make_handle<VkDevice>(device);
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkDestroyDevice(VkDevice handle, const VkAllocationCallbacks*) {
+    Device* device = get_device(handle);
+    if (!device) return;
+    Queue* queue = device->queue;
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_devices.erase(std::remove(g_devices.begin(), g_devices.end(), device), g_devices.end());
+        if (queue) g_queues.erase(std::remove(g_queues.begin(), g_queues.end(), queue), g_queues.end());
+    }
+    delete queue;
+    delete device;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetDeviceQueue(VkDevice handle, uint32_t family, uint32_t index, VkQueue* output) {
+    Device* device = get_device(handle);
+    if (!output) return;
+    *output = (device && family == 0 && index == 0) ? make_handle<VkQueue>(device->queue) : VK_NULL_HANDLE;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice, VkFormat format, VkFormatProperties* properties) {
+    if (!properties) return;
+    std::memset(properties, 0, sizeof(*properties));
+    const int32_t f = static_cast<int32_t>(format);
+    if (f == 0 || f > 1000000000) return;
+    properties->optimalTilingFeatures = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |
+        VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT |
+        VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT |
+        VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+        VK_FORMAT_FEATURE_TRANSFER_SRC_BIT |
+        VK_FORMAT_FEATURE_TRANSFER_DST_BIT |
+        VK_FORMAT_FEATURE_BLIT_SRC_BIT |
+        VK_FORMAT_FEATURE_BLIT_DST_BIT;
+    properties->bufferFeatures = VK_FORMAT_FEATURE_UNIFORM_TEXEL_BUFFER_BIT |
+        VK_FORMAT_FEATURE_STORAGE_TEXEL_BUFFER_BIT;
+    if (f >= 124 && f <= 130) {
+        properties->optimalTilingFeatures = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT |
+            VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT | VK_FORMAT_FEATURE_TRANSFER_SRC_BIT |
+            VK_FORMAT_FEATURE_TRANSFER_DST_BIT;
+    }
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties(
+    VkPhysicalDevice, VkFormat format, VkImageType, VkImageTiling tiling, VkImageUsageFlags, VkImageCreateFlags,
+    VkImageFormatProperties* properties) {
+    if (!properties || format == VK_FORMAT_UNDEFINED || (tiling != VK_IMAGE_TILING_OPTIMAL && tiling != VK_IMAGE_TILING_LINEAR))
+        return VK_ERROR_FORMAT_NOT_SUPPORTED;
+    properties->maxExtent = {16384, 16384, 2048};
+    properties->maxMipLevels = 15;
+    properties->maxArrayLayers = 256;
+    properties->sampleCounts = VK_SAMPLE_COUNT_1_BIT;
+    properties->maxResourceSize = 2ull * 1024 * 1024 * 1024;
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties2(VkPhysicalDevice device, VkPhysicalDeviceProperties2* properties) {
+    if (properties) vkGetPhysicalDeviceProperties(device, &properties->properties);
+}
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures2(VkPhysicalDevice device, VkPhysicalDeviceFeatures2* features) {
+    if (features) vkGetPhysicalDeviceFeatures(device, &features->features);
+}
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties2(VkPhysicalDevice device, VkPhysicalDeviceMemoryProperties2* properties) {
+    if (properties) vkGetPhysicalDeviceMemoryProperties(device, &properties->memoryProperties);
+}
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties2KHR(VkPhysicalDevice device, VkPhysicalDeviceProperties2* properties) {
+    nx::vk_webgpu::vkGetPhysicalDeviceProperties2(device, properties);
+}
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures2KHR(VkPhysicalDevice device, VkPhysicalDeviceFeatures2* features) {
+    nx::vk_webgpu::vkGetPhysicalDeviceFeatures2(device, features);
+}
+VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceMemoryProperties2KHR(VkPhysicalDevice device, VkPhysicalDeviceMemoryProperties2* properties) {
+    nx::vk_webgpu::vkGetPhysicalDeviceMemoryProperties2(device, properties);
+}
+
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(VkDevice, const VkSwapchainCreateInfoKHR* info,
                                                       const VkAllocationCallbacks*, VkSwapchainKHR* output) {
     if (!info || !output || !info->imageExtent.width || !info->imageExtent.height || !info->minImageCount)
