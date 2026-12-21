@@ -49,6 +49,13 @@ struct Image {
 };
 
 struct ImageView { uint32_t id = 0; VkImage image = VK_NULL_HANDLE; };
+struct Swapchain {
+    std::vector<VkImage> images;
+    uint32_t next_image = 0;
+    VkExtent2D extent{};
+    VkFormat format = VK_FORMAT_UNDEFINED;
+};
+
 struct Sampler { uint32_t id = 0; };
 struct ShaderModule { uint32_t id = 0; };
 
@@ -56,6 +63,7 @@ std::mutex g_driver_mutex;
 std::vector<Buffer*> g_buffers;
 std::vector<Image*> g_images;
 std::vector<ImageView*> g_image_views;
+std::vector<Swapchain*> g_swapchains;
 std::vector<Sampler*> g_samplers;
 std::vector<ShaderModule*> g_shader_modules;
 std::atomic<uint32_t> g_next_object_id{1};
@@ -77,6 +85,7 @@ DeviceMemory* get_memory(VkDeviceMemory handle) { return get_object<DeviceMemory
 Buffer* get_buffer(VkBuffer handle) { return get_object<Buffer>(handle); }
 Image* get_image(VkImage handle) { return get_object<Image>(handle); }
 ImageView* get_image_view(VkImageView handle) { return get_object<ImageView>(handle); }
+Swapchain* get_swapchain(VkSwapchainKHR handle) { return get_object<Swapchain>(handle); }
 Sampler* get_sampler(VkSampler handle) { return get_object<Sampler>(handle); }
 ShaderModule* get_shader_module(VkShaderModule handle) { return get_object<ShaderModule>(handle); }
 
