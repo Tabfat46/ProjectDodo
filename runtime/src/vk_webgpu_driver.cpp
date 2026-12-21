@@ -123,4 +123,74 @@ VkDeviceSize device_memory_size(VkDeviceMemory handle) {
     return memory ? memory->size : 0;
 }
 
+VKAPI_ATTR VkResult VKAPI_CALL vkAllocateMemory(VkDevice, const VkMemoryAllocateInfo* info,
+                                                 const VkAllocationCallbacks*, VkDeviceMemory* memory) {
+    return allocate_device_memory(info, memory);
+}
+
+VKAPI_ATTR void VKAPI_CALL vkFreeMemory(VkDevice, VkDeviceMemory memory, const VkAllocationCallbacks*) {
+    free_device_memory(memory);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory(VkDevice, VkDeviceMemory memory, VkDeviceSize offset,
+                                            VkDeviceSize size, VkMemoryMapFlags, void** data) {
+    if (!data) return VK_ERROR_MEMORY_MAP_FAILED;
+    uint64_t address = 0;
+    VkResult result = map_guest_memory(memory, offset, size, &address);
+    if (result != VK_SUCCESS) return result;
+    const VkDeviceSize length = size == VK_WHOLE_SIZE ? device_memory_size(memory) - offset : size;
+    *data = wasm::guest_memory_pointer(address, static_cast<size_t>(length));
+    if (!*data) {
+        unmap_guest_memory(memory);
+        return VK_ERROR_MEMORY_MAP_FAILED;
+    }
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkUnmapMemory(VkDevice, VkDeviceMemory memory) {
+    unmap_guest_memory(memory);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkFlushMappedMemoryRanges(VkDevice, uint32_t count,
+                                                          const VkMappedMemoryRange* ranges) {
+    return flush_guest_memory_ranges(count, ranges);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkInvalidateMappedMemoryRanges(VkDevice, uint32_t count,
+                                                               const VkMappedMemoryRange* ranges) {
+    return invalidate_guest_memory_ranges(count, ranges);
+}
+
+VKAPI_ATTR void VKAPI_CALL vkGetDeviceMemoryCommitment(VkDevice, VkDeviceMemory memory, VkDeviceSize* committed) {
+    get_device_memory_commitment(memory, committed);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory2(VkDevice, const VkMemoryMapInfo* info, void** data) {
+    if (!info || !data) return VK_ERROR_MEMORY_MAP_FAILED;
+    uint64_t address = 0;
+    VkResult result = map_guest_memory(info->memory, info->offset, info->size, &address);
+    if (result != VK_SUCCESS) return result;
+    const VkDeviceSize length = info->size == VK_WHOLE_SIZE ? device_memory_size(info->memory) - info->offset : info->size;
+    *data = wasm::guest_memory_pointer(address, static_cast<size_t>(length));
+    if (!*data) {
+        unmap_guest_memory(info->memory);
+        return VK_ERROR_MEMORY_MAP_FAILED;
+    }
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory2KHR(VkDevice device, const VkMemoryMapInfo* info, void** data) {
+    return vkMapMemory2(device, info, data);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkUnmapMemory2(VkDevice, const VkMemoryUnmapInfo* info) {
+    if (!info) return VK_ERROR_MEMORY_MAP_FAILED;
+    unmap_guest_memory(info->memory);
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkUnmapMemory2KHR(VkDevice device, const VkMemoryUnmapInfo* info) {
+    return vkUnmapMemory2(device, info);
+}
+
 }  // namespace nx::vk_webgpu
