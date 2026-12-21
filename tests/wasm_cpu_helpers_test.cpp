@@ -23,6 +23,9 @@ int main() {
     alignas(16) uint64_t words[4]{};
     const uint64_t address = reinterpret_cast<uintptr_t>(words);
 
+    nx::st<uint64_t>(address + 16, 0x8877665544332211ull);
+    assert(nx::ld<uint64_t>(address + 16) == 0x8877665544332211ull);
+
     assert(nx::atomic_fetch_add<uint64_t>(address, 7) == 0);
     assert(words[0] == 7);
     assert(nx::atomic_fetch_and<uint64_t>(address, 3) == 7);
