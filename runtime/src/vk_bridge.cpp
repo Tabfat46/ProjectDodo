@@ -14,6 +14,10 @@
 #include "vk_bridge_shared.h"
 #include "vk_present.h"
 
+#if defined(__EMSCRIPTEN__)
+#include "vk_webgpu_driver.h"
+#endif
+
 namespace nx {
 }
 
@@ -340,6 +344,76 @@ void w_vkGetPhysicalDeviceSurfacePresentModesKHR(CPU& c) {  // (physical, surfac
         arg<VkPhysicalDevice>(c.x[0]), host_surface(c.x[1]), arg<uint32_t*>(c.x[2]), arg<VkPresentModeKHR*>(c.x[3])));
 }
 
+void w_vkMapMemory(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    uint64_t guest_address = 0;
+    VkResult result = nx::vk_webgpu::map_guest_memory(arg<VkDeviceMemory>(c.x[1]), arg<VkDeviceSize>(c.x[2]),
+                                                       arg<VkDeviceSize>(c.x[3]), &guest_address);
+    if (result == VK_SUCCESS && !wasm_guest_write(c.x[5], &guest_address, sizeof(guest_address)))
+        result = VK_ERROR_MEMORY_MAP_FAILED;
+    c.x[0] = ret_u64(result);
+#else
+    c.x[0] = ret_u64(p_vkMapMemory(arg<VkDevice>(c.x[0]), arg<VkDeviceMemory>(c.x[1]), arg<VkDeviceSize>(c.x[2]),
+                                  arg<VkDeviceSize>(c.x[3]), arg<VkMemoryMapFlags>(c.x[4]), arg<void**>(c.x[5])));
+#endif
+}
+
+void w_vkUnmapMemory(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    nx::vk_webgpu::unmap_guest_memory(arg<VkDeviceMemory>(c.x[1]));
+#else
+    p_vkUnmapMemory(arg<VkDevice>(c.x[0]), arg<VkDeviceMemory>(c.x[1]));
+#endif
+}
+
+void w_vkFlushMappedMemoryRanges(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    c.x[0] = ret_u64(nx::vk_webgpu::flush_guest_memory_ranges(arg<uint32_t>(c.x[1]),
+                                                               arg<const VkMappedMemoryRange*>(c.x[2])));
+#else
+    c.x[0] = ret_u64(p_vkFlushMappedMemoryRanges(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]),
+                                                 arg<const VkMappedMemoryRange*>(c.x[2])));
+#endif
+}
+
+void w_vkInvalidateMappedMemoryRanges(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    c.x[0] = ret_u64(nx::vk_webgpu::invalidate_guest_memory_ranges(arg<uint32_t>(c.x[1]),
+                                                                    arg<const VkMappedMemoryRange*>(c.x[2])));
+#else
+    c.x[0] = ret_u64(p_vkInvalidateMappedMemoryRanges(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]),
+                                                      arg<const VkMappedMemoryRange*>(c.x[2])));
+#endif
+}
+
+void w_vkMapMemory2(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    const auto* info = arg<const VkMemoryMapInfo*>(c.x[1]);
+    uint64_t guest_address = 0;
+    VkResult result = info ? nx::vk_webgpu::map_guest_memory(info->memory, info->offset, info->size, &guest_address)
+                           : VK_ERROR_MEMORY_MAP_FAILED;
+    if (result == VK_SUCCESS && !wasm_guest_write(c.x[2], &guest_address, sizeof(guest_address)))
+        result = VK_ERROR_MEMORY_MAP_FAILED;
+    c.x[0] = ret_u64(result);
+#else
+    c.x[0] = ret_u64(p_vkMapMemory2(arg<VkDevice>(c.x[0]), arg<const VkMemoryMapInfo*>(c.x[1]), arg<void**>(c.x[2])));
+#endif
+}
+
+void w_vkMapMemory2KHR(CPU& c) { w_vkMapMemory2(c); }
+
+void w_vkUnmapMemory2(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    const auto* info = arg<const VkMemoryUnmapInfo*>(c.x[1]);
+    if (info) nx::vk_webgpu::unmap_guest_memory(info->memory);
+    c.x[0] = ret_u64(info ? VK_SUCCESS : VK_ERROR_MEMORY_MAP_FAILED);
+#else
+    c.x[0] = ret_u64(p_vkUnmapMemory2(arg<VkDevice>(c.x[0]), arg<const VkMemoryUnmapInfo*>(c.x[1])));
+#endif
+}
+
+void w_vkUnmapMemory2KHR(CPU& c) { w_vkUnmapMemory2(c); }
+
 
 }  // namespace
 
@@ -382,6 +456,14 @@ NX_HLE("vkGetPhysicalDeviceSurfaceSupportKHR", w_vkGetPhysicalDeviceSurfaceSuppo
 NX_HLE("vkGetPhysicalDeviceSurfaceCapabilitiesKHR", w_vkGetPhysicalDeviceSurfaceCapabilitiesKHR);
 NX_HLE("vkGetPhysicalDeviceSurfaceFormatsKHR", w_vkGetPhysicalDeviceSurfaceFormatsKHR);
 NX_HLE("vkGetPhysicalDeviceSurfacePresentModesKHR", w_vkGetPhysicalDeviceSurfacePresentModesKHR);
+NX_HLE("vkMapMemory", w_vkMapMemory);
+NX_HLE("vkUnmapMemory", w_vkUnmapMemory);
+NX_HLE("vkFlushMappedMemoryRanges", w_vkFlushMappedMemoryRanges);
+NX_HLE("vkInvalidateMappedMemoryRanges", w_vkInvalidateMappedMemoryRanges);
+NX_HLE("vkMapMemory2", w_vkMapMemory2);
+NX_HLE("vkMapMemory2KHR", w_vkMapMemory2KHR);
+NX_HLE("vkUnmapMemory2", w_vkUnmapMemory2);
+NX_HLE("vkUnmapMemory2KHR", w_vkUnmapMemory2KHR);
 NX_HLE("vkCreateDebugUtilsMessengerEXT", w_create_debug_callback);
 NX_HLE("vkCreateDebugReportCallbackEXT", w_create_debug_callback);
 NX_HLE("vkDestroyDebugUtilsMessengerEXT", w_destroy_debug_callback);
