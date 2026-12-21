@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include <nx/guest.h>
+
 namespace nx {
 
 constexpr uint8_t kAfInet = 2;  // the Switch has no IPv6
@@ -33,20 +35,20 @@ struct AddrInfo {
     int32_t protocol;
     uint32_t address_length;
     uint32_t _pad_14;
-    SockAddrIn* address;        // addrinfo: the canonical name, which the game does not read
-    SockAddrIn* posix_address;  // AddrInfo: not read by the game
-    AddrInfo* next;
+    GuestPtr<void> address;        // guest pointer: canonical name, not read by the game
+    GuestPtr<void> posix_address;  // guest pointer: not read by the game
+    GuestPtr<void> next;
 };
 static_assert(offsetof(AddrInfo, address) == 0x18);
 static_assert(offsetof(AddrInfo, posix_address) == 0x20);
 static_assert(sizeof(AddrInfo) == 0x30);
 
 struct HostEnt {
-    char* name;
-    char** aliases;
+    GuestPtr<void> name;
+    GuestPtr<void> aliases;
     int32_t address_type;
     int32_t address_length;
-    uint32_t** addresses;  // up to a null
+    GuestPtr<void> addresses;  // up to a null
 };
 static_assert(sizeof(HostEnt) == 0x20);
 
