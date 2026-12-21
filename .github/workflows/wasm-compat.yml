@@ -62,6 +62,12 @@ jobs:
           cargo build --release --manifest-path web/kwvk/shader/Cargo.toml --target wasm32-unknown-unknown
           mkdir -p web/kwvk/dist
           cp web/kwvk/shader/target/wasm32-unknown-unknown/release/projectdodo_webgpu_shader.wasm web/kwvk/dist/shader.wasm
+      - name: Smoke-test real SPIR-V to WGSL translation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools
+          glslangValidator -V tests/shader_smoke.vert -o /tmp/projectdodo-shader-smoke.spv
+          node tests/naga_shader_smoke.mjs
       - name: Test WebGPU Vulkan protocol framing
         run: |
           g++ -std=c++20 -Wall -Wextra -Werror -Iruntime/src \
