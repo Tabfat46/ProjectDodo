@@ -60,6 +60,13 @@ bool range_valid(const DeviceMemory* memory, VkDeviceSize offset, VkDeviceSize s
     return size && size <= memory->size - offset;
 }
 
+bool mapped_range_valid(const DeviceMemory* memory, VkDeviceSize offset, VkDeviceSize size) {
+    if (!memory || !memory->mapped || !range_valid(memory, offset, size)) return false;
+    if (size == VK_WHOLE_SIZE) size = memory->size - offset;
+    return offset >= memory->mapped_offset && offset - memory->mapped_offset <= memory->mapped_size &&
+           size <= memory->mapped_size - (offset - memory->mapped_offset);
+}
+
 uint64_t align_up(uint64_t value, uint64_t alignment) {
     if (!alignment || value > std::numeric_limits<uint64_t>::max() - (alignment - 1)) return 0;
     return (value + alignment - 1) & ~(alignment - 1);
@@ -181,7 +188,7 @@ VkResult flush_guest_memory_ranges(uint32_t count, const VkMappedMemoryRange* ra
         std::lock_guard lock(g_driver_mutex);
         for (uint32_t i = 0; i < count; ++i) {
             DeviceMemory* memory = get_memory(ranges[i].memory);
-            if (!memory || !memory->mapped || !range_valid(memory, ranges[i].offset, ranges[i].size))
+            if (!mapped_range_valid(memory, ranges[i].offset, ranges[i].size))
                 return VK_ERROR_MEMORY_MAP_FAILED;
         }
         if (!flush_mapped_buffers_locked()) return VK_ERROR_DEVICE_LOST;
@@ -289,7 +296,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindBufferMemory(VkDevice, VkBuffer buffer_hand
                                                    VkDeviceMemory memory_handle, VkDeviceSize offset) {
     Buffer* buffer = get_buffer(buffer_handle);
     DeviceMemory* memory = get_memory(memory_handle);
-    if (!buffer || !memory || offset > memory->size || buffer->size > memory->size - offset)
+    if (!buffer || !memory || (offset & 255u) || offset > memory->size || buffer->size > memory->size - offset)
         return VK_ERROR_OUT_OF_DEVICE_MEMORY;
     std::lock_guard lock(g_driver_mutex);
     buffer->memory = memory_handle;
