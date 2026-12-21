@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <mutex>
 #include <type_traits>
 #if defined(__x86_64__) || defined(__i386__)
 #include <immintrin.h>
@@ -31,6 +32,10 @@
 #endif
 
 namespace nx {
+
+#if defined(__EMSCRIPTEN__)
+inline std::mutex g_wasm_atomic128_mutex;  // WASM has no native 128-bit atomic instructions.
+#endif
 
 union alignas(16) V128 {
     uint8_t u8[16];
@@ -61,6 +66,7 @@ using Fn = void (*)(CPU&);
 #if defined(__EMSCRIPTEN__)
 bool wasm_guest_read(uint64_t address, void* destination, size_t size);
 bool wasm_guest_write(uint64_t address, const void* source, size_t size);
+void* wasm_guest_pointer(uint64_t address, size_t size);
 #endif
 void call(CPU& c, uint64_t target);  // indirect call / tail call through the function table
 [[noreturn]] void unimpl(CPU& c, uint64_t pc, const char* what);
@@ -160,7 +166,9 @@ NX_INLINE void st(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T ld_acq(uint64_t a) {
 #if defined(__EMSCRIPTEN__)
-    return ld<T>(a);  // The browser backend runs guest contexts cooperatively on one JS thread.
+    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T)));
+    if (!p) __builtin_trap();
+    return __atomic_load_n(p, __ATOMIC_ACQUIRE);
 #else
     return __atomic_load_n(reinterpret_cast<T*>(a), __ATOMIC_ACQUIRE);
 #endif
@@ -169,7 +177,9 @@ NX_INLINE T ld_acq(uint64_t a) {
 template <typename T>
 NX_INLINE void st_rel(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    st<T>(a, v);
+    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T)));
+    if (!p) __builtin_trap();
+    __atomic_store_n(p, v, __ATOMIC_RELEASE);
 #else
     __atomic_store_n(reinterpret_cast<T*>(a), v, __ATOMIC_RELEASE);
 #endif
@@ -179,7 +189,8 @@ NX_INLINE void st_rel(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_fetch_add(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    T old = ld<T>(a); st<T>(a, T(old + v)); return old;
+    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    return __atomic_fetch_add(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_fetch_add(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
 #endif
@@ -187,7 +198,8 @@ NX_INLINE T atomic_fetch_add(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_fetch_and(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    T old = ld<T>(a); st<T>(a, T(old & v)); return old;
+    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    return __atomic_fetch_and(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_fetch_and(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
 #endif
@@ -195,7 +207,8 @@ NX_INLINE T atomic_fetch_and(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_fetch_xor(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    T old = ld<T>(a); st<T>(a, T(old ^ v)); return old;
+    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    return __atomic_fetch_xor(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_fetch_xor(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
 #endif
@@ -203,7 +216,8 @@ NX_INLINE T atomic_fetch_xor(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_fetch_or(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    T old = ld<T>(a); st<T>(a, T(old | v)); return old;
+    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    return __atomic_fetch_or(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_fetch_or(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
 #endif
@@ -211,7 +225,8 @@ NX_INLINE T atomic_fetch_or(uint64_t a, T v) {
 template <typename T>
 NX_INLINE T atomic_exchange(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    T old = ld<T>(a); st<T>(a, v); return old;
+    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T))); if (!p) __builtin_trap();
+    return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST);
 #else
     return __atomic_exchange_n(reinterpret_cast<T*>(a), v, __ATOMIC_SEQ_CST);
 #endif
@@ -219,10 +234,17 @@ NX_INLINE T atomic_exchange(uint64_t a, T v) {
 template <typename T>
 NX_INLINE bool atomic_compare_exchange(uint64_t a, T& expected, T desired) {
 #if defined(__EMSCRIPTEN__)
-    T old = ld<T>(a);
-    if (old == expected) { st<T>(a, desired); return true; }
-    expected = old;
-    return false;
+    if constexpr (sizeof(T) <= 8) {
+        auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T)));
+        if (!p) __builtin_trap();
+        return __atomic_compare_exchange_n(p, &expected, desired, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    } else {
+        std::lock_guard lock(g_wasm_atomic128_mutex);
+        T old = ld<T>(a);
+        if (old == expected) { st<T>(a, desired); return true; }
+        expected = old;
+        return false;
+    }
 #else
     return __atomic_compare_exchange_n(reinterpret_cast<T*>(a), &expected, desired, false,
                                        __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
@@ -264,6 +286,7 @@ NX_INLINE void ldxp(CPU& c, uint64_t a, T& lo, T& hi) {
         lo = T(v), hi = T(v >> 32);
     } else {
 #if defined(__EMSCRIPTEN__)
+        std::lock_guard lock(g_wasm_atomic128_mutex);
         unsigned __int128 v = ld<unsigned __int128>(a);
 #else
         unsigned __int128 v = __atomic_load_n(reinterpret_cast<unsigned __int128*>(a), __ATOMIC_ACQUIRE);
@@ -284,6 +307,7 @@ NX_INLINE uint32_t stxp(CPU& c, uint64_t a, T lo, T hi) {
         unsigned __int128 expected = (unsigned __int128)c.excl_val_hi << 64 | c.excl_val;
         unsigned __int128 v = (unsigned __int128)hi << 64 | lo;
 #if defined(__EMSCRIPTEN__)
+        std::lock_guard lock(g_wasm_atomic128_mutex);
         if (ld<unsigned __int128>(a) != expected) return 1;
         st<unsigned __int128>(a, v);
         return 0;
@@ -308,20 +332,16 @@ NX_INLINE T amo_minmax(T* p, T v) {
 template <typename T, bool Signed, bool Max>
 NX_INLINE T amo_minmax_addr(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    using C = std::conditional_t<Signed, std::make_signed_t<T>, T>;
-    T old = ld<T>(a);
-    T next = (Max ? C(v) > C(old) : C(v) < C(old)) ? v : old;
-    st<T>(a, next);
-    return old;
+    auto* p = static_cast<T*>(wasm_guest_pointer(a, sizeof(T)));
+    if (!p) __builtin_trap();
+    return amo_minmax<T, Signed, Max>(p, v);
 #else
     return amo_minmax<T, Signed, Max>(reinterpret_cast<T*>(a), v);
 #endif
 }
 
 NX_INLINE void barrier() {
-#if !defined(__EMSCRIPTEN__)
     __atomic_thread_fence(__ATOMIC_SEQ_CST);
-#endif
 }
 
 // ---- flags --------------------------------------------------------------------------------------------------
