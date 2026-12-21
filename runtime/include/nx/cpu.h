@@ -147,7 +147,8 @@ template <typename T>
 NX_INLINE T ld(uint64_t a) {
     T v;
 #if defined(__EMSCRIPTEN__)
-    if (!wasm_guest_read(a, &v, sizeof(T))) __builtin_trap();
+    if (const void* p = wasm_guest_pointer(a, sizeof(T))) std::memcpy(&v, p, sizeof(T));
+    else if (!wasm_guest_read(a, &v, sizeof(T))) __builtin_trap();  // only cross-page accesses take the slow path
 #else
     std::memcpy(&v, reinterpret_cast<const void*>(a), sizeof(T));
 #endif
@@ -157,7 +158,8 @@ NX_INLINE T ld(uint64_t a) {
 template <typename T>
 NX_INLINE void st(uint64_t a, T v) {
 #if defined(__EMSCRIPTEN__)
-    if (!wasm_guest_write(a, &v, sizeof(T))) __builtin_trap();
+    if (void* p = wasm_guest_pointer(a, sizeof(T))) std::memcpy(p, &v, sizeof(T));
+    else if (!wasm_guest_write(a, &v, sizeof(T))) __builtin_trap();  // only cross-page accesses take the slow path
 #else
     std::memcpy(reinterpret_cast<void*>(a), &v, sizeof(T));
 #endif
