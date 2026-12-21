@@ -13,6 +13,10 @@
 #include "nvn_ultrawide.h"
 #include "platform.h"
 
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
+
 namespace nx::nvn {
 
 std::recursive_mutex& gpu_lock();  // nvn_vk.cpp
@@ -96,15 +100,29 @@ ViewInfo read_view(CPU& c, uint64_t view) {
     return v;
 }
 
-uint64_t pool_host(const MemoryPool& pool, uint64_t offset) {
-    if (pool.memory) return pool.memory + offset;
-    std::lock_guard lk(objects_lock());
-    auto it = pool.mappings.upper_bound(offset);
-    if (it == pool.mappings.begin()) return 0;
-    --it;
-    if (offset - it->first >= it->second.size) return 0;
-    auto* phys = dynamic_cast<MemoryPool*>(objects().count(it->second.physical) ? objects()[it->second.physical].get() : nullptr);
-    return phys && phys->memory ? phys->memory + it->second.physical_offset + (offset - it->first) : 0;
+uint64_t pool_host(const MemoryPool& pool, uint64_t offset, uint64_t size) {
+    uint64_t guest = 0;
+    if (pool.memory) {
+        if (offset > pool.size || size > pool.size - offset) return 0;
+        guest = pool.memory + offset;
+    } else {
+        std::lock_guard lk(objects_lock());
+        auto it = pool.mappings.upper_bound(offset);
+        if (it == pool.mappings.begin()) return 0;
+        --it;
+        const uint64_t within = offset - it->first;
+        if (within > it->second.size || size > it->second.size - within) return 0;
+        auto* phys = dynamic_cast<MemoryPool*>(objects().count(it->second.physical) ? objects()[it->second.physical].get() : nullptr);
+        if (!phys || !phys->memory || it->second.physical_offset > phys->size ||
+            within > phys->size - it->second.physical_offset ||
+            size > phys->size - it->second.physical_offset - within) return 0;
+        guest = phys->memory + it->second.physical_offset + within;
+    }
+#if defined(__EMSCRIPTEN__)
+    return reinterpret_cast<uintptr_t>(wasm::guest_memory_pointer(guest, static_cast<size_t>(size)));
+#else
+    return guest;
+#endif
 }
 
 namespace {
@@ -246,7 +264,7 @@ void BufferInitialize(CPU& c) {  // NVNboolean (NVNbuffer*, const NVNbufferBuild
     b.offset = driver(c, "nvnBufferBuilderGetMemoryOffset", {builder});
     b.size = driver(c, "nvnBufferBuilderGetSize", {builder});
     if (auto* p = get<MemoryPool>(b.pool)) {
-        b.memory = pool_host(*p, b.offset);
+        b.memory = p->memory ? p->memory + b.offset : 0;
         b.gpu = p->gpu + b.offset;
     }
     c.x[0] = 1;
@@ -357,7 +375,7 @@ void TextureInitialize(CPU& c) {  // NVNboolean (NVNtexture*, const NVNtextureBu
         for (int k = 0; k < 4; k++) t.swizzle[k] = uint8_t(std::min<uint32_t>(out[k], 5));
     }
     if (auto* p = get<MemoryPool>(t.pool)) {
-        t.memory = pool_host(*p, t.offset);
+        t.memory = pool_host(*p, t.offset, t.storage_size);
         t.gpu = p->gpu + t.offset;
     }
     if (g_trace || trace_textures())
