@@ -688,6 +688,7 @@ if(EMSCRIPTEN)
     list(APPEND NX_RUNTIME_SOURCES
         runtime/src/wasm_guest_memory.cpp
         runtime/src/vk_webgpu_transport.cpp
+        runtime/src/vk_webgpu_protocol.cpp
     )
 endif()
 file(GLOB NX_GAME_SOURCES CONFIGURE_DEPENDS "${NX_GAME_DIR}/*.cpp")
