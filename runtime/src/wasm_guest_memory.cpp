@@ -183,3 +183,16 @@ bool write_guest_memory(uint64_t address, const void* source, size_t size) {
 }
 
 }  // namespace nx::wasm
+
+
+namespace nx {
+
+bool wasm_guest_read(uint64_t address, void* destination, size_t size) {
+    return wasm::read_guest_memory(address, destination, size);
+}
+
+bool wasm_guest_write(uint64_t address, const void* source, size_t size) {
+    return wasm::write_guest_memory(address, source, size);
+}
+
+}  // namespace nx
