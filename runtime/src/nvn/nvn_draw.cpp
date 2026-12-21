@@ -29,10 +29,10 @@ PerThread<State> g_state;
 PerThread<Stats> g_stats;
 PerThread<uint64_t> g_state_gen;
 
-const uint8_t* guest_bytes(uint64_t gpu) {
+const uint8_t* guest_bytes(uint64_t gpu, uint64_t size = 1) {
     uint64_t off = 0;
     MemoryPool* p = pool_at_gpu(gpu, &off);
-    uint64_t host = p ? pool_host(*p, off) : 0;
+    uint64_t host = p ? pool_host(*p, off, size) : 0;
     return host ? reinterpret_cast<const uint8_t*>(host) : nullptr;
 }
 
@@ -147,7 +147,7 @@ void layer_sides(VkCommandBuffer cb, const Targets& t, bool indexed, const Cmd& 
         const uint64_t at = (first + v) * stride + a.offset;
         if (at + 8 > vb.size) return;
         float p[2];
-        std::memcpy(p, guest_bytes(vb.address + at), 8);
+        std::memcpy(p, guest_bytes(vb.address + at, 8), 8);
         for (int k = 0; k < 2; k++) lo[k] = std::min(lo[k], p[k]), hi[k] = std::max(hi[k], p[k]);
     }
     if (std::fabs(lo[0]) > 0.01f || std::fabs(lo[1]) > 0.01f || std::fabs(hi[0] - 1) > 0.01f || std::fabs(hi[1] - 1) > 0.01f)
@@ -325,7 +325,7 @@ void dispatch(VkCommandBuffer cb, const Cmd& c) {
             if (s->stage == ShaderStage::Compute) cs = s;
     if (!cs) return;
     uint32_t x = uint32_t(c.i[0]), y = uint32_t(c.i[1]), z = uint32_t(c.i[2]);
-    const uint8_t* args = c.n == 1 ? guest_bytes(c.a[0]) : nullptr;  // indirect: {x, y, z}
+    const uint8_t* args = c.n == 1 ? guest_bytes(c.a[0], 12) : nullptr;  // indirect: {x, y, z}
     if (c.n == 1 && !args) return;
     // Written by an earlier dispatch of this submit: only the GPU knows them (vkCmdDispatchIndirect, below).
     bool gpu_args = args && !written_separate() && written_overlaps(args, 12);
@@ -745,7 +745,7 @@ void merge_snapshot(Merge& m, const Cmd& c) {
 // Notes where instance m.n's block j is (the range bound for its bank); false: not gathered (no memory, or written by
 // a dispatch of this submit: its copy is composed on the GPU).
 bool merge_source(Merge& m, uint32_t j, const Range& r) {
-    const uint8_t* p = r.address ? guest_bytes(r.address) : nullptr;
+    const uint8_t* p = r.address ? guest_bytes(r.address, r.size) : nullptr;
     const uint32_t size = uint32_t(std::min<uint64_t>(p ? r.size : 0, 0x10000));
     if (!p || written_overlaps(p, size)) return false;
     write_back_before_read(p, size, "merge");
@@ -900,7 +900,7 @@ bool prepared_holds(const Prepared& p) {
             return false;
     for (const Prepared::Handle& h : p.handles) {
         const Range& r = (*g_state).uniforms[h.stage][h.bank];
-        const uint8_t* q = r.address ? guest_bytes(r.address) : nullptr;
+        const uint8_t* q = r.address ? guest_bytes(r.address, 4) : nullptr;
         uint64_t v = q && uint64_t(h.word) * 4 + 4 <= r.size ? *reinterpret_cast<const uint32_t*>(q + h.word * 4) : 0;
         if (v != h.value) return false;
     }
@@ -1294,7 +1294,7 @@ bool draw(VkCommandBuffer cb, const Targets& t, uint32_t mode, bool indexed, con
         bool ok = stride >= 8 && vb.address;
         for (uint32_t v = 0; ok && v < 4; v++) {
             const uint64_t at = (first + v) * stride + a.offset;
-            const auto* f = at + 8 <= vb.size ? reinterpret_cast<const float*>(guest_bytes(vb.address + at)) : nullptr;
+            const auto* f = at + 8 <= vb.size ? reinterpret_cast<const float*>(guest_bytes(vb.address + at, 8)) : nullptr;
             if (!f || !std::isfinite(f[0]) || !std::isfinite(f[1]) || std::fabs(f[0]) > 0.51f || std::fabs(f[1]) > 0.51f) {
                 ok = false;
                 break;
