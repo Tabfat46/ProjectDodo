@@ -54,6 +54,11 @@ void memory_init() {
     if (kAliasBase + kAliasSize < kStackBase)
         vm_set(kAliasBase + kAliasSize, kStackBase - (kAliasBase + kAliasSize), kMemInaccessible, 0);
     vm_set(kStackBase + kStackSize, end - (kStackBase + kStackSize), kMemInaccessible, 0);
+#if defined(__EMSCRIPTEN__)
+    // This range stays inaccessible to the guest OS allocator, but vkMapMemory may explicitly expose committed pages.
+    if (!wasm::initialize_guest_memory_arena(kVulkanMemoryBase, kVulkanMemorySize))
+        fatal("cannot initialize WebAssembly Vulkan memory arena");
+#endif
 }
 
 bool commit(uint64_t addr, uint64_t size) {
