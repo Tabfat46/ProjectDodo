@@ -115,4 +115,4 @@ jobs:
         run: |
           emcmake cmake -S . -B /tmp/acnh-web-build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DNX_VULKAN_INCLUDE=/tmp/Vulkan-Headers/include -DNX_GAME_FROM_FOLDER=ON -DNX_LAUNCHER=OFF -DNX_TESTS=OFF
-          cmake --build /tmp/acnh-web-build --target acnh_web_compile --parallel 2
+          cmake --build /tmp/acnh-web-build --target acnh_web_compile --parallel 2 -- -k 0
