@@ -36,8 +36,9 @@ int main() {
     assert(nx::ldxr<uint64_t>(cpu, address) == 30);
     assert(nx::stxr<uint64_t>(cpu, address, 31) == 0);
     assert(words[0] == 31);
-    nx::ldxp<uint64_t>(cpu, address, expected, words[2]);
-    assert(expected == 31 && words[2] == 0);
+    uint64_t high = 0;
+    nx::ldxp<uint64_t>(cpu, address, expected, high);
+    assert(expected == 31 && high == 3);
     assert(nx::stxp<uint64_t>(cpu, address, 41, 42) == 0);
     assert(words[0] == 41 && words[1] == 42);
 
