@@ -102,17 +102,7 @@ NX_HLE("vkBindImageMemory", w_vkBindImageMemory);
 
 
 PFN_vkBindImageMemory2 p_vkBindImageMemory2 = nullptr;
-static void w_vkBindImageMemory2(CPU& c) { c.x[0] = ret_u64(p_vkBindImageMemory2(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]), arg<const VkBindImageMemoryInfo*>(c.x[2]))); }
-NX_HLE("vkBindImageMemory2", w_vkBindImageMemory2);
-
-
-
 PFN_vkBindImageMemory2KHR p_vkBindImageMemory2KHR = nullptr;
-static void w_vkBindImageMemory2KHR(CPU& c) { c.x[0] = ret_u64(p_vkBindImageMemory2KHR(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]), arg<const VkBindImageMemoryInfo*>(c.x[2]))); }
-NX_HLE("vkBindImageMemory2KHR", w_vkBindImageMemory2KHR);
-
-
-
 PFN_vkBindOpticalFlowSessionImageNV p_vkBindOpticalFlowSessionImageNV = nullptr;
 static void w_vkBindOpticalFlowSessionImageNV(CPU& c) { c.x[0] = ret_u64(p_vkBindOpticalFlowSessionImageNV(arg<VkDevice>(c.x[0]), arg<VkOpticalFlowSessionNV>(c.x[1]), arg<VkOpticalFlowSessionBindingPointNV>(c.x[2]), arg<VkImageView>(c.x[3]), arg<VkImageLayout>(c.x[4]))); }
 NX_HLE("vkBindOpticalFlowSessionImageNV", w_vkBindOpticalFlowSessionImageNV);
@@ -2229,17 +2219,7 @@ NX_HLE("vkCreateHeadlessSurfaceEXT", w_vkCreateHeadlessSurfaceEXT);
 
 
 PFN_vkCreateImage p_vkCreateImage = nullptr;
-static void w_vkCreateImage(CPU& c) { c.x[0] = ret_u64(p_vkCreateImage(arg<VkDevice>(c.x[0]), arg<const VkImageCreateInfo*>(c.x[1]), nullptr, arg<VkImage*>(c.x[3]))); }
-NX_HLE("vkCreateImage", w_vkCreateImage);
-
-
-
 PFN_vkCreateImageView p_vkCreateImageView = nullptr;
-static void w_vkCreateImageView(CPU& c) { c.x[0] = ret_u64(p_vkCreateImageView(arg<VkDevice>(c.x[0]), arg<const VkImageViewCreateInfo*>(c.x[1]), nullptr, arg<VkImageView*>(c.x[3]))); }
-NX_HLE("vkCreateImageView", w_vkCreateImageView);
-
-
-
 PFN_vkCreateIndirectCommandsLayoutEXT p_vkCreateIndirectCommandsLayoutEXT = nullptr;
 static void w_vkCreateIndirectCommandsLayoutEXT(CPU& c) { c.x[0] = ret_u64(p_vkCreateIndirectCommandsLayoutEXT(arg<VkDevice>(c.x[0]), arg<const VkIndirectCommandsLayoutCreateInfoEXT*>(c.x[1]), nullptr, arg<VkIndirectCommandsLayoutEXT*>(c.x[3]))); }
 NX_HLE("vkCreateIndirectCommandsLayoutEXT", w_vkCreateIndirectCommandsLayoutEXT);
@@ -2331,11 +2311,6 @@ NX_HLE("vkCreateRenderPass2KHR", w_vkCreateRenderPass2KHR);
 
 
 PFN_vkCreateSampler p_vkCreateSampler = nullptr;
-static void w_vkCreateSampler(CPU& c) { c.x[0] = ret_u64(p_vkCreateSampler(arg<VkDevice>(c.x[0]), arg<const VkSamplerCreateInfo*>(c.x[1]), nullptr, arg<VkSampler*>(c.x[3]))); }
-NX_HLE("vkCreateSampler", w_vkCreateSampler);
-
-
-
 PFN_vkCreateSamplerYcbcrConversion p_vkCreateSamplerYcbcrConversion = nullptr;
 static void w_vkCreateSamplerYcbcrConversion(CPU& c) { c.x[0] = ret_u64(p_vkCreateSamplerYcbcrConversion(arg<VkDevice>(c.x[0]), arg<const VkSamplerYcbcrConversionCreateInfo*>(c.x[1]), nullptr, arg<VkSamplerYcbcrConversion*>(c.x[3]))); }
 NX_HLE("vkCreateSamplerYcbcrConversion", w_vkCreateSamplerYcbcrConversion);
@@ -2361,11 +2336,6 @@ NX_HLE("vkCreateShaderInstrumentationARM", w_vkCreateShaderInstrumentationARM);
 
 
 PFN_vkCreateShaderModule p_vkCreateShaderModule = nullptr;
-static void w_vkCreateShaderModule(CPU& c) { c.x[0] = ret_u64(p_vkCreateShaderModule(arg<VkDevice>(c.x[0]), arg<const VkShaderModuleCreateInfo*>(c.x[1]), nullptr, arg<VkShaderModule*>(c.x[3]))); }
-NX_HLE("vkCreateShaderModule", w_vkCreateShaderModule);
-
-
-
 PFN_vkCreateShadersEXT p_vkCreateShadersEXT = nullptr;
 static void w_vkCreateShadersEXT(CPU& c) { c.x[0] = ret_u64(p_vkCreateShadersEXT(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]), arg<const VkShaderCreateInfoEXT*>(c.x[2]), nullptr, arg<VkShaderEXT*>(c.x[4]))); }
 NX_HLE("vkCreateShadersEXT", w_vkCreateShadersEXT);
@@ -3267,17 +3237,7 @@ NX_HLE("vkGetImageMemoryRequirements", w_vkGetImageMemoryRequirements);
 
 
 PFN_vkGetImageMemoryRequirements2 p_vkGetImageMemoryRequirements2 = nullptr;
-static void w_vkGetImageMemoryRequirements2(CPU& c) { p_vkGetImageMemoryRequirements2(arg<VkDevice>(c.x[0]), arg<const VkImageMemoryRequirementsInfo2*>(c.x[1]), arg<VkMemoryRequirements2*>(c.x[2])); }
-NX_HLE("vkGetImageMemoryRequirements2", w_vkGetImageMemoryRequirements2);
-
-
-
 PFN_vkGetImageMemoryRequirements2KHR p_vkGetImageMemoryRequirements2KHR = nullptr;
-static void w_vkGetImageMemoryRequirements2KHR(CPU& c) { p_vkGetImageMemoryRequirements2KHR(arg<VkDevice>(c.x[0]), arg<const VkImageMemoryRequirementsInfo2*>(c.x[1]), arg<VkMemoryRequirements2*>(c.x[2])); }
-NX_HLE("vkGetImageMemoryRequirements2KHR", w_vkGetImageMemoryRequirements2KHR);
-
-
-
 PFN_vkGetImageOpaqueCaptureDataEXT p_vkGetImageOpaqueCaptureDataEXT = nullptr;
 static void w_vkGetImageOpaqueCaptureDataEXT(CPU& c) { c.x[0] = ret_u64(p_vkGetImageOpaqueCaptureDataEXT(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]), arg<const VkImage*>(c.x[2]), arg<VkHostAddressRangeEXT*>(c.x[3]))); }
 NX_HLE("vkGetImageOpaqueCaptureDataEXT", w_vkGetImageOpaqueCaptureDataEXT);
