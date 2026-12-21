@@ -1,6 +1,7 @@
 // nn::friends: empty / not-linked offline; when signed into Rustendo, the friend list comes from the account API
 // (rustendo_client.cpp caches it). ACNH matches the network service account id each player announces against these
 // entries (best friends, letters, visits), so an entry carries the id that friend announces: the pid (friend_id below).
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
