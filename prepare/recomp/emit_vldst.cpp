@@ -65,13 +65,19 @@ std::string Emitter::vldst(const Insn& i, const Ops& ops, int nstruct, bool stor
                                 "; j++) r_.u", Bt, "[j] = e_; c.v[", dec(rs[k].n), "] = r_; }"));
     } else if (nstruct == 1) {
         int size = bits * lanes / 8;
+        const char* type = size == 8 ? "uint64_t" : "nx::V128";
         for (size_t k = 0; k < rs.size(); k++) {
-            if (store)
-                parts.push_back(cat("std::memcpy(reinterpret_cast<void*>(a + ", dec(int64_t(k * size)), "), &c.v[",
-                                    dec(rs[k].n), "], ", dec(size), ");"));
-            else
-                parts.push_back(cat("{ nx::V128 r_ = nx::vzero(); std::memcpy(&r_, reinterpret_cast<const void*>(a + ",
-                                    dec(int64_t(k * size)), "), ", dec(size), "); c.v[", dec(rs[k].n), "] = r_; }"));
+            if (store) {
+                const std::string value = size == 8 ? cat("c.v[", dec(rs[k].n), "].u64[0]")
+                                                    : cat("c.v[", dec(rs[k].n), "]");
+                parts.push_back(cat("nx::st<", type, ">(a + ", dec(int64_t(k * size)), ", ", value, ");"));
+            } else if (size == 8) {
+                parts.push_back(cat("{ nx::V128 r_ = nx::vzero(); r_.u64[0] = nx::ld<uint64_t>(a + ",
+                                    dec(int64_t(k * size)), "); c.v[", dec(rs[k].n), "] = r_; }"));
+            } else {
+                parts.push_back(cat("c.v[", dec(rs[k].n), "] = nx::ld<nx::V128>(a + ",
+                                    dec(int64_t(k * size)), ");"));
+            }
         }
     } else {
         // Interleaved: element j of structure s is at a + (j * nstruct + s) * esz.
