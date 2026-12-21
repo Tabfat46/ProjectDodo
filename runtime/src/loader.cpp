@@ -1,5 +1,6 @@
 // Module loader and dynamic linker (what rtld does on Horizon), indirect-call dispatch and HLE thunks.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -18,6 +19,10 @@
 #include <nx/runtime.h>
 
 #include "platform.h"
+
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
 
 namespace nx {
 
@@ -176,13 +181,85 @@ HleRegistrar::HleRegistrar(const char* name, HleFn fn) { registry()[name] = fn; 
 // main and the SDK reach them through nx::call's thunk path (leaf: no hle_current_name bookkeeping).
 // NX_HLE_LIBC=0: the recompiled routines (bisecting).
 namespace {
+#if defined(__EMSCRIPTEN__)
+void guest_memmove(uint64_t destination, uint64_t source, uint64_t size) {
+    std::array<uint8_t, 64 * 1024> buffer{};
+    const bool backwards = destination > source && destination - source < size;
+    if (backwards) {
+        for (uint64_t end = size; end;) {
+            const size_t count = static_cast<size_t>(std::min<uint64_t>(end, buffer.size()));
+            const uint64_t offset = end - count;
+            if (!wasm::read_guest_memory(source + offset, buffer.data(), count) ||
+                !wasm::write_guest_memory(destination + offset, buffer.data(), count))
+                fatal("guest memmove touched uncommitted memory");
+            end = offset;
+        }
+    } else {
+        for (uint64_t offset = 0; offset < size;) {
+            const size_t count = static_cast<size_t>(std::min<uint64_t>(size - offset, buffer.size()));
+            if (!wasm::read_guest_memory(source + offset, buffer.data(), count) ||
+                !wasm::write_guest_memory(destination + offset, buffer.data(), count))
+                fatal("guest memmove touched uncommitted memory");
+            offset += count;
+        }
+    }
+}
+void guest_memset(uint64_t destination, uint8_t value, uint64_t size) {
+    std::array<uint8_t, 64 * 1024> buffer{};
+    buffer.fill(value);
+    for (uint64_t offset = 0; offset < size;) {
+        const size_t count = static_cast<size_t>(std::min<uint64_t>(size - offset, buffer.size()));
+        if (!wasm::write_guest_memory(destination + offset, buffer.data(), count))
+            fatal("guest memset touched uncommitted memory");
+        offset += count;
+    }
+}
+int guest_memcmp(uint64_t left, uint64_t right, uint64_t size) {
+    std::array<uint8_t, 64 * 1024> a{}, b{};
+    for (uint64_t offset = 0; offset < size;) {
+        const size_t count = static_cast<size_t>(std::min<uint64_t>(size - offset, a.size()));
+        if (!wasm::read_guest_memory(left + offset, a.data(), count) ||
+            !wasm::read_guest_memory(right + offset, b.data(), count))
+            fatal("guest memcmp touched uncommitted memory");
+        for (size_t i = 0; i < count; ++i)
+            if (a[i] != b[i]) return int(a[i]) - int(b[i]);
+        offset += count;
+    }
+    return 0;
+}
+uint64_t guest_strlen(uint64_t address) {
+    std::array<uint8_t, 4096> buffer{};
+    uint64_t length = 0;
+    for (;;) {
+        if (!wasm::read_guest_memory(address + length, buffer.data(), buffer.size()))
+            fatal("guest strlen touched uncommitted memory");
+        const void* end = std::memchr(buffer.data(), 0, buffer.size());
+        if (end) return length + static_cast<const uint8_t*>(end) - buffer.data();
+        length += buffer.size();
+    }
+}
+#endif
+
 void hle_memmove(CPU& c) {
-    if (c.x[2]) std::memmove(reinterpret_cast<void*>(c.x[0]), reinterpret_cast<const void*>(c.x[1]), c.x[2]);
+    if (!c.x[2]) return;
+#if defined(__EMSCRIPTEN__)
+    guest_memmove(c.x[0], c.x[1], c.x[2]);
+#else
+    std::memmove(reinterpret_cast<void*>(c.x[0]), reinterpret_cast<const void*>(c.x[1]), c.x[2]);
+#endif
 }
 void hle_memset(CPU& c) {
-    if (c.x[2]) std::memset(reinterpret_cast<void*>(c.x[0]), int(c.x[1] & 0xFF), c.x[2]);
+    if (!c.x[2]) return;
+#if defined(__EMSCRIPTEN__)
+    guest_memset(c.x[0], uint8_t(c.x[1]), c.x[2]);
+#else
+    std::memset(reinterpret_cast<void*>(c.x[0]), int(c.x[1] & 0xFF), c.x[2]);
+#endif
 }
 void hle_memcmp(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    c.x[0] = uint32_t(guest_memcmp(c.x[0], c.x[1], c.x[2]));
+#else
     const uint8_t* a = reinterpret_cast<const uint8_t*>(c.x[0]);
     const uint8_t* b = reinterpret_cast<const uint8_t*>(c.x[1]);
     uint64_t n = c.x[2], k = 0;
@@ -197,8 +274,15 @@ void hle_memcmp(CPU& c) {
             return;
         }
     c.x[0] = 0;
+#endif
 }
-void hle_strlen(CPU& c) { c.x[0] = std::strlen(reinterpret_cast<const char*>(c.x[0])); }
+void hle_strlen(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    c.x[0] = guest_strlen(c.x[0]);
+#else
+    c.x[0] = std::strlen(reinterpret_cast<const char*>(c.x[0]));
+#endif
+}
 
 struct LibcFn {
     const char* name;
