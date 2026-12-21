@@ -278,9 +278,9 @@ void CloseStation(CPU& c) {
 void CreateNetwork(CPU& c) {
     const uint32_t host_ip = link_host_address();
     std::lock_guard lk(g_lock);
-    log("ldn: CreateNetwork network config %s", hex(as<void>(c.x[0]), sizeof(ldn::NetworkConfig)).c_str());
-    log("ldn:   security config %s", hex(as<void>(c.x[1]), sizeof(ldn::SecurityConfig)).c_str());
-    log("ldn:   user config %s", hex(as<void>(c.x[2]), sizeof(ldn::UserConfig)).c_str());
+    log("ldn: CreateNetwork network config %s", hex(as_bytes(c.x[0], sizeof(ldn::NetworkConfig)), sizeof(ldn::NetworkConfig)).c_str());
+    log("ldn:   security config %s", hex(as_bytes(c.x[1], sizeof(ldn::SecurityConfig)), sizeof(ldn::SecurityConfig)).c_str());
+    log("ldn:   user config %s", hex(as_bytes(c.x[2], sizeof(ldn::UserConfig)), sizeof(ldn::UserConfig)).c_str());
     if (g_state != AccessPoint) return void(c.x[0] = kLdnInvalidState);
     make_network(*as<ldn::NetworkConfig>(c.x[0]), *as<ldn::SecurityConfig>(c.x[1]), nullptr,
                  *as<ldn::UserConfig>(c.x[2]), host_ip);
@@ -293,7 +293,7 @@ void CreateNetwork(CPU& c) {
 void CreateNetworkPrivate(CPU& c) {
     const uint32_t host_ip = link_host_address();
     std::lock_guard lk(g_lock);
-    log("ldn: CreateNetworkPrivate network %s count %d", hex(as<void>(c.x[0]), sizeof(ldn::NetworkConfig)).c_str(),
+    log("ldn: CreateNetworkPrivate network %s count %d", hex(as_bytes(c.x[0], sizeof(ldn::NetworkConfig)), sizeof(ldn::NetworkConfig)).c_str(),
         int(c.x[4]));
     if (g_state != AccessPoint) return void(c.x[0] = kLdnInvalidState);
     make_network(*as<ldn::NetworkConfig>(c.x[0]), *as<ldn::SecurityConfig>(c.x[1]), as<ldn::SecurityParameter>(c.x[2]),
