@@ -50,7 +50,6 @@ struct GuestVkDeviceCreateInfo {
     uint64_t pNext;
     VkDeviceCreateFlags flags;
     uint32_t queueCreateInfoCount;
-    uint32_t _padding1;
     uint64_t pQueueCreateInfos;
     uint32_t enabledLayerCount;
     uint32_t _padding2;
