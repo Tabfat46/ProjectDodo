@@ -36,7 +36,7 @@ void SetPixelData(CPU& c) {
         const uint64_t size = picture_bytes(width, height, align);
         nvn::wait_submits_so_far(nvn::kWaitFinish);
         nvn::worker_finish();
-        const bool waited = nvn::cpu_read_after_write_backs(reinterpret_cast<const uint8_t*>(pixels), size);
+        const bool waited = nvn::cpu_read_after_write_backs(pixels, size);
         log("jpeg: SetPixelData %dx%d at %llx%s", width, height, (unsigned long long)pixels,
             waited ? ": waited for the GPU's copy to land" : "");
     }
