@@ -6,14 +6,27 @@
 #include <cstddef>
 #include <cstdint>
 
+#if !defined(__EMSCRIPTEN__)
 static_assert(sizeof(void*) == 8, "guest structures hold 64-bit pointers");
+#endif
 
 namespace nx {
 
-// The object at a guest address (a register, a field read with ld)
+#if defined(__EMSCRIPTEN__)
+void* wasm_guest_pointer(uint64_t address, size_t size);
+#endif
+
+// The object at a guest address (a register, a field read with ld).
+// WebAssembly maps small structures through the committed-page backend; native builds use the guest address directly.
 template <typename T>
 T* as(uint64_t address) {
+#if defined(__EMSCRIPTEN__)
+    auto* pointer = static_cast<T*>(wasm_guest_pointer(address, sizeof(T)));
+    if (!pointer) __builtin_trap();
+    return pointer;
+#else
     return reinterpret_cast<T*>(address);
+#endif
 }
 
 // What a vtable symbol (_ZTV...) starts with; an object's vtable pointer is the address right after it
