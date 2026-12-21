@@ -34,8 +34,30 @@ struct Buffer {
     std::vector<uint8_t> last_upload;
 };
 
+struct Image {
+    uint32_t id = 0;
+    VkImageType type = VK_IMAGE_TYPE_2D;
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    VkExtent3D extent{};
+    uint32_t mip_levels = 1;
+    uint32_t array_layers = 1;
+    VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
+    VkImageTiling tiling = VK_IMAGE_TILING_OPTIMAL;
+    VkImageUsageFlags usage = 0;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
+    VkDeviceSize memory_offset = 0;
+};
+
+struct ImageView { uint32_t id = 0; VkImage image = VK_NULL_HANDLE; };
+struct Sampler { uint32_t id = 0; };
+struct ShaderModule { uint32_t id = 0; };
+
 std::mutex g_driver_mutex;
 std::vector<Buffer*> g_buffers;
+std::vector<Image*> g_images;
+std::vector<ImageView*> g_image_views;
+std::vector<Sampler*> g_samplers;
+std::vector<ShaderModule*> g_shader_modules;
 std::atomic<uint32_t> g_next_object_id{1};
 std::atomic<bool> g_device_lost{false};
 
@@ -53,6 +75,10 @@ Object* get_object(Handle handle) {
 
 DeviceMemory* get_memory(VkDeviceMemory handle) { return get_object<DeviceMemory>(handle); }
 Buffer* get_buffer(VkBuffer handle) { return get_object<Buffer>(handle); }
+Image* get_image(VkImage handle) { return get_object<Image>(handle); }
+ImageView* get_image_view(VkImageView handle) { return get_object<ImageView>(handle); }
+Sampler* get_sampler(VkSampler handle) { return get_object<Sampler>(handle); }
+ShaderModule* get_shader_module(VkShaderModule handle) { return get_object<ShaderModule>(handle); }
 
 bool range_valid(const DeviceMemory* memory, VkDeviceSize offset, VkDeviceSize size) {
     if (!memory || offset > memory->size) return false;
