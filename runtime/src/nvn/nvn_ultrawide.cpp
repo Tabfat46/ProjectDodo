@@ -831,7 +831,7 @@ void trace_tree(const Pane* p, int depth) {
     if (depth >= 4) return;
     const nn::util::IntrusiveListNode* head = &p->children;
     int n = 0;
-    for (const auto* node = head->next; node && node != head && n < 64; node = node->next, n++)
+    for (auto node = head->next; node && node != head && n < 64; node = node->next, n++)
         trace_tree(reinterpret_cast<const Pane*>(uintptr_t(node) - offsetof(Pane, link)), depth + 1);
 }
 
@@ -885,7 +885,7 @@ void subtree_span(const Pane* p, bool y_axis, float& lo, float& hi, int depth, i
     if (std::isfinite(at) && std::isfinite(half) && half < 4096.0f) lo = std::min(lo, at - half), hi = std::max(hi, at + half);
     if (depth >= 4) return;
     const nn::util::IntrusiveListNode* head = &p->children;
-    for (const auto* node = head->next; node && node != head && budget > 0; node = node->next, budget--)
+    for (auto node = head->next; node && node != head && budget > 0; node = node->next, budget--)
         subtree_span(reinterpret_cast<const Pane*>(uintptr_t(node) - offsetof(Pane, link)), y_axis, lo, hi, depth + 1, budget);
 }
 
@@ -933,7 +933,7 @@ void pane_calculate(CPU& c) {
     auto has_child = [&](const Pane* q, const char* n) {
         const nn::util::IntrusiveListNode* head = &q->children;
         int count = 0;
-        for (const auto* node = head->next; node && node != head && count < 64; node = node->next, count++)
+        for (auto node = head->next; node && node != head && count < 64; node = node->next, count++)
             if (named(reinterpret_cast<const Pane*>(uintptr_t(node) - offsetof(Pane, link)), n)) return true;
         return false;
     };
