@@ -31,6 +31,14 @@ int main() {
     for (size_t i = 0; i < pattern.size(); ++i) pattern[i] = uint8_t(i * 7 + 3);
     const uint64_t boundary = base + page - 11;
     assert(memory.write(boundary, pattern.data(), pattern.size()));
+    assert(memory.range_dirty(boundary, pattern.size()));
+    memory.clear_dirty(boundary, pattern.size());
+    assert(!memory.range_dirty(boundary, pattern.size()));
+    auto* writable = static_cast<uint8_t*>(memory.write_pointer(boundary, pattern.size()));
+    assert(writable);
+    writable[0] = 0xA5;
+    assert(memory.range_dirty(boundary, pattern.size()));
+    writable[0] = pattern[0];
     std::array<uint8_t, 32> copied{};
     assert(memory.read(boundary, copied.data(), copied.size()));
     assert(copied == pattern);
