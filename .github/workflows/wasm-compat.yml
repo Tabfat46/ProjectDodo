@@ -62,3 +62,9 @@ jobs:
             -D__EMSCRIPTEN__ -Iruntime/include tests/wasm_cpu_helpers_test.cpp \
             -o /tmp/wasm_cpu_helpers.js
           node /tmp/wasm_cpu_helpers.js
+      - name: Compile runtime guest-memory consumers for wasm32
+        run: |
+          for source in memory loader svc_process ipc hle_audio; do
+            em++ -std=c++20 -O2 -pthread -Iruntime/include -Iruntime/src \
+              -c "runtime/src/$source.cpp" -o "/tmp/$source.o"
+          done
