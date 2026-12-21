@@ -38,7 +38,7 @@ GuestMemory::GuestMemory(uint64_t base, uint64_t size, uint64_t resident_limit)
     for (size_t i = 0; i < leaf_count_; ++i) leaves_[i].store(nullptr, std::memory_order_relaxed);
 }
 
-bool GuestMemory::contains(uint64_t address, size_t length) const {
+bool GuestMemory::contains(uint64_t address, uint64_t length) const {
     if (address < base_) return false;
     const uint64_t offset = address - base_;
     return offset <= size_ && uint64_t(length) <= size_ - offset;
@@ -315,7 +315,7 @@ bool zero_guest_memory(uint64_t address, size_t size) {
 
 bool initialize_guest_memory_arena(uint64_t base, uint64_t size) {
     if (!g_guest_memory || !size || (base % GuestMemory::kPageSize) || (size % GuestMemory::kPageSize) ||
-        !g_guest_memory->contains(base, static_cast<size_t>(size))) return false;
+        !g_guest_memory->contains(base, size)) return false;
     try {
         auto arena = std::make_unique<AddressArena>();
         arena->base = base;
@@ -335,6 +335,7 @@ bool allocate_guest_memory_address(uint64_t size, uint64_t alignment, uint64_t& 
     if ((alignment & (alignment - 1)) != 0 || size > std::numeric_limits<size_t>::max()) return false;
     if (size > std::numeric_limits<uint64_t>::max() - (page - 1)) return false;
     const uint64_t rounded = (size + page - 1) & ~(page - 1);
+    if (rounded > std::numeric_limits<size_t>::max()) return false;
     std::lock_guard lock(g_address_arena->mutex);
     for (auto it = g_address_arena->free_ranges.begin(); it != g_address_arena->free_ranges.end(); ++it) {
         const uint64_t start = it->first, length = it->second;
@@ -346,17 +347,18 @@ bool allocate_guest_memory_address(uint64_t size, uint64_t alignment, uint64_t& 
 
         const uint64_t end = aligned + rounded;
         const uint64_t old_end = start + length;
+        const bool has_prefix = aligned > start;
+        const bool has_suffix = end < old_end;
         try {
-            if (aligned > start) g_address_arena->free_ranges.emplace(start, aligned - start);
-            if (end < old_end) g_address_arena->free_ranges.emplace(end, old_end - end);
+            if (has_suffix) g_address_arena->free_ranges.emplace(end, old_end - end);
             g_address_arena->allocations.emplace(aligned, rounded);
         } catch (...) {
-            if (aligned > start) g_address_arena->free_ranges.erase(start);
-            if (end < old_end) g_address_arena->free_ranges.erase(end);
+            if (has_suffix) g_address_arena->free_ranges.erase(end);
             g_address_arena->allocations.erase(aligned);
             return false;
         }
-        g_address_arena->free_ranges.erase(it);
+        if (has_prefix) it->second = aligned - start;
+        else g_address_arena->free_ranges.erase(it);
         address = aligned;
         return true;
     }
@@ -370,24 +372,24 @@ bool release_guest_memory_address(uint64_t address) {
     if (allocation == g_address_arena->allocations.end()) return false;
     uint64_t start = allocation->first, length = allocation->second;
     auto next = g_address_arena->free_ranges.lower_bound(start);
-    if (next != g_address_arena->free_ranges.begin()) {
-        auto previous = std::prev(next);
-        if (previous->first + previous->second == start) {
-            start = previous->first;
-            length += previous->second;
-            g_address_arena->free_ranges.erase(previous);
-        }
+    auto previous = next == g_address_arena->free_ranges.begin() ? g_address_arena->free_ranges.end() : std::prev(next);
+    const bool merge_previous = previous != g_address_arena->free_ranges.end() &&
+                                previous->first + previous->second == start;
+    if (merge_previous) {
+        start = previous->first;
+        length += previous->second;
     }
-    next = g_address_arena->free_ranges.lower_bound(start);
-    if (next != g_address_arena->free_ranges.end() && start + length == next->first) {
-        length += next->second;
-        g_address_arena->free_ranges.erase(next);
-    }
+    next = g_address_arena->free_ranges.lower_bound(address);
+    const bool merge_next = next != g_address_arena->free_ranges.end() &&
+                            address + allocation->second == next->first;
+    if (merge_next) length += next->second;
     try {
-        g_address_arena->free_ranges.emplace(start, length);
+        if (merge_previous) previous->second = length;
+        else g_address_arena->free_ranges.emplace(start, length);
     } catch (...) {
         return false;
     }
+    if (merge_next) g_address_arena->free_ranges.erase(next);
     g_address_arena->allocations.erase(allocation);
     // Backing pages remain committed and are zeroed on the next allocation, avoiding unsafe concurrent frees.
     return true;
