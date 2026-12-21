@@ -50,8 +50,23 @@ bool GuestMemory::read(uint64_t address, void* destination, size_t length) const
 
 bool GuestMemory::write(uint64_t address, const void* source, size_t length) {
     if ((!source && length) || !contains(address, length)) return false;
+    if (!length) return true;
     auto* in = static_cast<const std::byte*>(source);
     std::lock_guard lock(mutex_);
+    const uint64_t first = (address - base_) / kPageSize;
+    const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
+    uint64_t missing = 0;
+    for (uint64_t index = first;; ++index) {
+        if (pages_.find(index) == pages_.end()) ++missing;
+        if (index == last) break;
+    }
+    if (missing > resident_limit_ / kPageSize - pages_.size()) return false;
+    // Allocate every required page before changing guest bytes: budget/allocation failures
+    // cannot leave a partially completed cross-page write.
+    for (uint64_t index = first;; ++index) {
+        if (!page_for(index)) return false;
+        if (index == last) break;
+    }
     while (length) {
         const uint64_t offset = address - base_;
         const uint64_t index = offset / kPageSize;
@@ -69,7 +84,20 @@ bool GuestMemory::write(uint64_t address, const void* source, size_t length) {
 
 bool GuestMemory::zero(uint64_t address, size_t length) {
     if (!contains(address, length)) return false;
+    if (!length) return true;
     std::lock_guard lock(mutex_);
+    const uint64_t first = (address - base_) / kPageSize;
+    const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
+    uint64_t missing = 0;
+    for (uint64_t index = first;; ++index) {
+        if (pages_.find(index) == pages_.end()) ++missing;
+        if (index == last) break;
+    }
+    if (missing > resident_limit_ / kPageSize - pages_.size()) return false;
+    for (uint64_t index = first;; ++index) {
+        if (!page_for(index)) return false;
+        if (index == last) break;
+    }
     while (length) {
         const uint64_t offset = address - base_;
         const uint64_t index = offset / kPageSize;
