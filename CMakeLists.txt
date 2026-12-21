@@ -523,6 +523,9 @@ foreach(mod ${NX_MODULES})
         # The module's table (nx_module_<name>) is what the app looks up in lib<game>_game.so.
         set_source_files_properties("${NX_GEN_DIR}/${mod}/table.cpp" TARGET_DIRECTORY game_${mod}
                                     PROPERTIES COMPILE_OPTIONS -fvisibility=default)
+    elseif(EMSCRIPTEN)
+        # Browser: the guest ISA is AArch64 but the host is wasm32; do not inherit desktop CPU flags.
+        target_compile_options(game_${mod} PRIVATE -O2 -fvisibility=hidden -ffp-contract=off -pthread -msimd128)
     elseif(APPLE)
         target_compile_options(game_${mod} PRIVATE -O2 -fvisibility=hidden)
         if(NX_GAME_FROM_FOLDER)  # the module's table is what the player looks up in lib<game>_game.dylib
@@ -694,7 +697,18 @@ else()
     set(NX_VULKAN_SDK "C:/VulkanSDK/1.4.357.0" CACHE PATH "Vulkan SDK")
 endif()
 
-if(ANDROID)
+if(EMSCRIPTEN)
+    # Compile the complete runtime and recompiled game modules as wasm32 objects. The final browser executable is
+    # deliberately a separate milestone: NVN currently replays through Vulkan, which has no browser implementation.
+    find_path(NX_VULKAN_INCLUDE vulkan/vulkan.h HINTS /usr/include /usr/local/include)
+    if(NOT NX_VULKAN_INCLUDE)
+        message(FATAL_ERROR "Vulkan-Headers are needed to compile the existing NVN interfaces")
+    endif()
+    add_library(${NX_GAME} OBJECT ${NX_RUNTIME_SOURCES})
+    target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_INCLUDE}")
+    target_compile_options(${NX_GAME} PRIVATE -O2 -fvisibility=hidden -ffp-contract=off -pthread -msimd128)
+    target_compile_definitions(${NX_GAME} PRIVATE NX_WEB NX_GAME_DYNAMIC NX_GAME_ABI="web")
+elseif(ANDROID)
     # NativeActivity app: lib<game>.so, entry android_main (android_native_app_glue).
     set(GLUE "${ANDROID_NDK}/sources/android/native_app_glue")
     add_library(${NX_GAME} SHARED ${NX_RUNTIME_SOURCES} runtime/src/platform_android.cpp runtime/src/amiibo_import.cpp
@@ -936,6 +950,10 @@ if(NX_GAME STREQUAL "acnh")
 endif()
 
 target_link_libraries(${NX_GAME} PRIVATE nx_save_storage)
+
+if(EMSCRIPTEN)
+    add_custom_target(${NX_GAME}_web_compile DEPENDS ${NX_GAME} ${NX_GAME_LIBS})
+endif()
 target_sources(${NX_GAME} PRIVATE runtime/src/hle_olsc.cpp)  # the Island Backup, kept with the saves (saves.cpp)
 
 # Mbed TLS (Apache-2.0): the game's nn::ssl connections (NEX, the island services). Fetched as a release archive on
