@@ -52,14 +52,13 @@ bool GuestMemory::commit(uint64_t address, size_t length) {
     std::lock_guard lock(mutex_);
 
     std::vector<uint64_t> missing;
+    std::vector<uint64_t> inserted;
     try {
         for (uint64_t index = first;; ++index) {
             if (pages_.find(index) == pages_.end()) missing.push_back(index);
             if (index == last) break;
         }
         if (missing.size() > resident_limit_ / kPageSize - pages_.size()) return false;
-
-        std::vector<uint64_t> inserted;
         inserted.reserve(missing.size());
         for (uint64_t index : missing) {
             Page page(new (std::nothrow) std::byte[kPageSize]{});
@@ -68,15 +67,10 @@ bool GuestMemory::commit(uint64_t address, size_t length) {
                 return false;
             }
             pages_.emplace(index, std::move(page));
-            inserted.push_back(index);
+            inserted.push_back(index);  // reserve above makes this non-throwing
         }
     } catch (...) {
-        // Roll back pages inserted by this commit; already-committed pages remain untouched.
-        for (uint64_t index : missing) {
-            if (std::find(missing.begin(), missing.end(), index) != missing.end()) {
-                // Only newly inserted entries are empty in the rollback list below.
-            }
-        }
+        for (uint64_t added : inserted) pages_.erase(added);
         return false;
     }
     return true;
