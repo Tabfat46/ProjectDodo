@@ -2,6 +2,8 @@
 // device creation (extension filtering), the Switch surface (VK_NN_vi_surface -> VK_KHR_win32_surface), physical
 // device order (discrete GPU first) and debug callbacks (guest function pointers the host must never call).
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <atomic>
 #include <chrono>
 #include <string>
@@ -16,6 +18,7 @@
 
 #if defined(__EMSCRIPTEN__)
 #include "vk_webgpu_driver.h"
+#include "vk_guest_structs.h"
 #endif
 
 namespace nx {
@@ -68,7 +71,26 @@ void load_instance(VkInstance inst) {
     host_enum_phys = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(host_gipa(inst, "vkEnumeratePhysicalDevices"));
 }
 
-std::string guest_str(uint64_t p) { return p ? std::string(reinterpret_cast<const char*>(p)) : std::string(); }
+std::string guest_str(uint64_t p) {
+    if (!p) return {};
+#if defined(__EMSCRIPTEN__)
+    std::string result;
+    std::array<char, 256> buffer{};
+    for (uint64_t offset = 0;;) {
+        const size_t count = std::min<size_t>(buffer.size(), 0x1000 - size_t((p + offset) & 0xFFF));
+        if (!wasm::read_guest_memory(p + offset, buffer.data(), count)) fatal("Vulkan guest string points to uncommitted memory");
+        const void* end = std::memchr(buffer.data(), 0, count);
+        if (end) {
+            result.append(buffer.data(), static_cast<const char*>(end) - buffer.data());
+            return result;
+        }
+        result.append(buffer.data(), count);
+        offset += count;
+    }
+#else
+    return std::string(reinterpret_cast<const char*>(p));
+#endif
+}
 
 // Guest-callable address for a command we bridge, or 0.
 uint64_t proc_address(const std::string& name, bool host_has) {
