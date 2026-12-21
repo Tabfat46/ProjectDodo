@@ -32,7 +32,14 @@ int main() {
     assert(!memory.read(base - 1, copied.data(), 1));
     assert(!memory.write(UINT64_MAX - 2, pattern.data(), pattern.size()));
     assert(!memory.write(base + 3 * nx::wasm::GuestMemory::kPageSize, pattern.data(), pattern.size()));
+    const uint64_t almost_boundary = base + 2 * nx::wasm::GuestMemory::kPageSize - 4;
+    const uint64_t rejected = 0xaabbccddeeff0011ull;
+    assert(!memory.write(almost_boundary, &rejected, sizeof(rejected)));
+    std::array<uint8_t, 4> untouched{};
+    assert(memory.read(almost_boundary, untouched.data(), untouched.size()));
+    for (auto b : untouched) assert(b == 0);
     assert(memory.resident_bytes() == 3 * nx::wasm::GuestMemory::kPageSize);
+
     assert(memory.zero(boundary, pattern.size()));
     assert(memory.read(boundary, copied.data(), copied.size()));
     for (auto b : copied) assert(b == 0);
