@@ -66,11 +66,15 @@ private:
 bool initialize_guest_memory(uint64_t base, uint64_t size, uint64_t resident_limit);
 bool commit_guest_memory(uint64_t address, size_t size);
 void decommit_guest_memory(uint64_t address, size_t size);
+bool zero_guest_memory(uint64_t address, size_t size);
 bool read_guest_memory(uint64_t address, void* destination, size_t size);
 bool write_guest_memory(uint64_t address, const void* source, size_t size);
 void* guest_memory_pointer(uint64_t address, size_t size);
 void* guest_memory_write_pointer(uint64_t address, size_t size);
 bool guest_memory_range_dirty(uint64_t address, size_t size);
 void clear_guest_memory_dirty(uint64_t address, size_t size);
+bool initialize_guest_memory_arena(uint64_t base, uint64_t size);
+bool allocate_guest_memory_address(uint64_t size, uint64_t alignment, uint64_t& address);
+bool release_guest_memory_address(uint64_t address);
 
 }  // namespace nx::wasm
