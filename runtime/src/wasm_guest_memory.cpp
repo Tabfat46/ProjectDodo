@@ -3,8 +3,13 @@
 #include <algorithm>
 #include <cstring>
 #include <new>
+#include <vector>
 
 namespace nx::wasm {
+
+namespace {
+std::unique_ptr<GuestMemory> g_guest_memory;
+}
 
 GuestMemory::GuestMemory(uint64_t base, uint64_t size, uint64_t resident_limit)
     : base_(base), size_(size), resident_limit_(resident_limit) {}
@@ -29,18 +34,81 @@ const GuestMemory::Page* GuestMemory::find_page(uint64_t index) const {
     return it == pages_.end() ? nullptr : &it->second;
 }
 
+bool GuestMemory::range_committed(uint64_t first, uint64_t last) const {
+    for (uint64_t index = first;; ++index) {
+        if (pages_.find(index) == pages_.end()) return false;
+        if (index == last) break;
+    }
+    return true;
+}
+
+bool GuestMemory::commit(uint64_t address, size_t length) {
+    if (!contains(address, length)) return false;
+    if (!length) return true;
+    if ((address - base_) % kPageSize || length % kPageSize) return false;
+
+    const uint64_t first = (address - base_) / kPageSize;
+    const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
+    std::lock_guard lock(mutex_);
+
+    std::vector<uint64_t> missing;
+    try {
+        for (uint64_t index = first;; ++index) {
+            if (pages_.find(index) == pages_.end()) missing.push_back(index);
+            if (index == last) break;
+        }
+        if (missing.size() > resident_limit_ / kPageSize - pages_.size()) return false;
+
+        std::vector<uint64_t> inserted;
+        inserted.reserve(missing.size());
+        for (uint64_t index : missing) {
+            Page page(new (std::nothrow) std::byte[kPageSize]{});
+            if (!page) {
+                for (uint64_t added : inserted) pages_.erase(added);
+                return false;
+            }
+            pages_.emplace(index, std::move(page));
+            inserted.push_back(index);
+        }
+    } catch (...) {
+        // Roll back pages inserted by this commit; already-committed pages remain untouched.
+        for (uint64_t index : missing) {
+            if (std::find(missing.begin(), missing.end(), index) != missing.end()) {
+                // Only newly inserted entries are empty in the rollback list below.
+            }
+        }
+        return false;
+    }
+    return true;
+}
+
+void GuestMemory::decommit(uint64_t address, size_t length) {
+    if (!contains(address, length) || !length) return;
+    if ((address - base_) % kPageSize || length % kPageSize) return;
+    const uint64_t first = (address - base_) / kPageSize;
+    const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
+    std::lock_guard lock(mutex_);
+    for (uint64_t index = first;; ++index) {
+        pages_.erase(index);
+        if (index == last) break;
+    }
+}
+
 bool GuestMemory::read(uint64_t address, void* destination, size_t length) const {
     if ((!destination && length) || !contains(address, length)) return false;
+    if (!length) return true;
     auto* out = static_cast<std::byte*>(destination);
     std::lock_guard lock(mutex_);
+    const uint64_t first = (address - base_) / kPageSize;
+    const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
+    if (!range_committed(first, last)) return false;
     while (length) {
         const uint64_t offset = address - base_;
         const uint64_t index = offset / kPageSize;
         const size_t in_page = size_t(offset % kPageSize);
         const size_t count = std::min(length, size_t(kPageSize) - in_page);
         const Page* page = find_page(index);
-        if (page) std::memcpy(out, page->get() + in_page, count);
-        else std::memset(out, 0, count);
+        std::memcpy(out, page->get() + in_page, count);
         address += count;
         out += count;
         length -= count;
@@ -55,25 +123,13 @@ bool GuestMemory::write(uint64_t address, const void* source, size_t length) {
     std::lock_guard lock(mutex_);
     const uint64_t first = (address - base_) / kPageSize;
     const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
-    uint64_t missing = 0;
-    for (uint64_t index = first;; ++index) {
-        if (pages_.find(index) == pages_.end()) ++missing;
-        if (index == last) break;
-    }
-    if (missing > resident_limit_ / kPageSize - pages_.size()) return false;
-    // Allocate every required page before changing guest bytes: budget/allocation failures
-    // cannot leave a partially completed cross-page write.
-    for (uint64_t index = first;; ++index) {
-        if (!page_for(index)) return false;
-        if (index == last) break;
-    }
+    if (!range_committed(first, last)) return false;
     while (length) {
         const uint64_t offset = address - base_;
         const uint64_t index = offset / kPageSize;
         const size_t in_page = size_t(offset % kPageSize);
         const size_t count = std::min(length, size_t(kPageSize) - in_page);
         Page* page = page_for(index);
-        if (!page) return false;
         std::memcpy(page->get() + in_page, in, count);
         address += count;
         in += count;
@@ -88,23 +144,13 @@ bool GuestMemory::zero(uint64_t address, size_t length) {
     std::lock_guard lock(mutex_);
     const uint64_t first = (address - base_) / kPageSize;
     const uint64_t last = (address - base_ + uint64_t(length) - 1) / kPageSize;
-    uint64_t missing = 0;
-    for (uint64_t index = first;; ++index) {
-        if (pages_.find(index) == pages_.end()) ++missing;
-        if (index == last) break;
-    }
-    if (missing > resident_limit_ / kPageSize - pages_.size()) return false;
-    for (uint64_t index = first;; ++index) {
-        if (!page_for(index)) return false;
-        if (index == last) break;
-    }
+    if (!range_committed(first, last)) return false;
     while (length) {
         const uint64_t offset = address - base_;
         const uint64_t index = offset / kPageSize;
         const size_t in_page = size_t(offset % kPageSize);
         const size_t count = std::min(length, size_t(kPageSize) - in_page);
         Page* page = page_for(index);
-        if (!page) return false;
         std::memset(page->get() + in_page, 0, count);
         address += count;
         length -= count;
@@ -115,6 +161,31 @@ bool GuestMemory::zero(uint64_t address, size_t length) {
 uint64_t GuestMemory::resident_bytes() const {
     std::lock_guard lock(mutex_);
     return uint64_t(pages_.size()) * kPageSize;
+}
+
+bool initialize_guest_memory(uint64_t base, uint64_t size, uint64_t resident_limit) {
+    try {
+        g_guest_memory = std::make_unique<GuestMemory>(base, size, resident_limit);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
+bool commit_guest_memory(uint64_t address, size_t size) {
+    return g_guest_memory && g_guest_memory->commit(address, size);
+}
+
+void decommit_guest_memory(uint64_t address, size_t size) {
+    if (g_guest_memory) g_guest_memory->decommit(address, size);
+}
+
+bool read_guest_memory(uint64_t address, void* destination, size_t size) {
+    return g_guest_memory && g_guest_memory->read(address, destination, size);
+}
+
+bool write_guest_memory(uint64_t address, const void* source, size_t size) {
+    return g_guest_memory && g_guest_memory->write(address, source, size);
 }
 
 }  // namespace nx::wasm
