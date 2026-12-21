@@ -878,8 +878,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vkEnumerateInstanceLayerProperties(uint32_t* coun
 VKAPI_ATTR VkResult VKAPI_CALL vkEnumeratePhysicalDevices(VkInstance handle, uint32_t* count, VkPhysicalDevice* output) {
     Instance* instance = get_instance(handle);
     if (!instance || !count) return VK_ERROR_INITIALIZATION_FAILED;
-    VkPhysicalDevice physical = make_handle<VkPhysicalDevice>(instance->physical);
-    return enumerate_host(&physical, count, output);
+    const VkPhysicalDevice physical[] = {make_handle<VkPhysicalDevice>(instance->physical)};
+    return enumerate_host(physical, count, output);
 }
 
 VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceProperties(VkPhysicalDevice, VkPhysicalDeviceProperties* properties) {
