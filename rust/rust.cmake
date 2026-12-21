@@ -27,6 +27,12 @@ else()
     set(_nx_rust_default OFF)
 endif()
 option(NX_RUST "Build the Rust pieces (rust/dodo_rs) into the player" ${_nx_rust_default})
+# The browser build currently has no wasm32-emscripten Rust target for dodo_rs. Its C++ twins remain available,
+# and choosing the host triple from CMAKE_SYSTEM_PROCESSOR would incorrectly try x86-unknown-linux-gnu.
+if(EMSCRIPTEN AND NX_RUST)
+    message(STATUS "Rust: off for Emscripten (dodo_rs has no wasm32-emscripten build yet; using its C++ implementations)")
+    set(NX_RUST OFF)
+endif()
 set(NX_RUST_TARGET "" CACHE STRING "Rust target triple (empty: from the C++ target)")
 
 # nx_link_rust(target): the Rust library linked into `target`, whose sources then see NX_HAVE_RUST (the hooks at the
