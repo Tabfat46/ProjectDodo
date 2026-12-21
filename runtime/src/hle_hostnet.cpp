@@ -24,6 +24,10 @@
 #include <nx/guest.h>
 #include <nx/runtime.h>
 
+#if defined(__EMSCRIPTEN__)
+#include "wasm_guest_memory.h"
+#endif
+
 #include "hle_ldn.h"
 #include "kernel.h"
 
@@ -65,6 +69,28 @@ enum { kPollIn = 1, kPollPri = 2, kPollOut = 4, kPollErr = 8, kPollHup = 0x10, k
        kPollWrNorm = 0x100 };
 
 thread_local int t_errno = 0;
+
+std::string guest_string(uint64_t address) {
+    if (!address) return {};
+#if defined(__EMSCRIPTEN__)
+    std::string result;
+    std::array<char, 256> buffer{};
+    for (uint64_t offset = 0; offset < 4096;) {
+        const size_t count = std::min<size_t>(buffer.size(), 0x1000 - size_t((address + offset) & 0xFFF));
+        if (!wasm::read_guest_memory(address + offset, buffer.data(), count)) return {};
+        const void* end = std::memchr(buffer.data(), 0, count);
+        if (end) {
+            result.append(buffer.data(), static_cast<const char*>(end) - buffer.data());
+            return result;
+        }
+        result.append(buffer.data(), count);
+        offset += count;
+    }
+    return {};
+#else
+    return std::string(reinterpret_cast<const char*>(address));
+#endif
+}
 
 // One game UDP socket's traffic, for the log (online_diag.h): per address, as a peer's port may differ by NAT.
 struct UdpStats {
@@ -879,20 +905,20 @@ void hostnet_RecvFrom(CPU& c) { ret(c, do_recv(int(c.x[0]), c.x[1], c.x[2], int(
 // GetAddrInfo(node, service, hints, AddrInfo** out): one IPv4 answer.
 void hostnet_GetAddrInfo(CPU& c) {
     constexpr uint64_t kEaiNoName = 8, kEaiFail = 4;
-    const char* node = reinterpret_cast<const char*>(c.x[0]);
-    const char* service = reinterpret_cast<const char*>(c.x[1]);
-    const auto* hints = as<AddrInfo>(c.x[2]);
+    const std::string node = guest_string(c.x[0]);
+    const std::string service = guest_string(c.x[1]);
+    const auto* hints = c.x[2] ? as<AddrInfo>(c.x[2]) : nullptr;
     const uint64_t out = c.x[3];
     if (!hostnet_active() || !out) {
         c.x[0] = kEaiFail;
         return;
     }
     uint32_t ip = 0;
-    if (node && node[0] && !resolve_host(node, ip)) {
+    if (!node.empty() && !resolve_host(node, ip)) {
         c.x[0] = kEaiNoName;
         return;
     }
-    const uint16_t port = htons(uint16_t(service ? std::atoi(service) : 0));
+    const uint16_t port = htons(uint16_t(service.empty() ? 0 : std::atoi(service.c_str())));
     int32_t socktype = kSockStream, protocol = 0;
     if (hints) {
         socktype = hints->socktype ? hints->socktype : int32_t(kSockStream);
@@ -903,17 +929,18 @@ void hostnet_GetAddrInfo(CPU& c) {
         SockAddrIn address;
     };
     static_assert(sizeof(Result) <= kSlotSize);
-    auto* r = as<Result>(resolver_slot());
+    const uint64_t slot = resolver_slot();
+    auto* r = as<Result>(slot);
     r->address = {sizeof r->address, kAfInet, port, ip, {}};
     r->info = {
         .family = kAfInet,
         .socktype = socktype,
         .protocol = protocol,
         .address_length = sizeof r->address,
-        .address = &r->address,
-        .posix_address = &r->address,
+        .address = slot + offsetof(Result, address),
+        .posix_address = slot + offsetof(Result, address),
     };
-    st<uint64_t>(out, uint64_t(&r->info));
+    st<uint64_t>(out, slot + offsetof(Result, info));
     c.x[0] = 0;
 }
 
@@ -921,26 +948,33 @@ void hostnet_FreeAddrInfo(CPU& c) { c.x[0] = 0; }
 
 // GetHostByName(name[, options, count]) -> hostent* (BSD layout with 64-bit pointers), null when unknown.
 void hostnet_GetHostByName(CPU& c) {
-    const char* name = reinterpret_cast<const char*>(c.x[0]);
+    const std::string name = guest_string(c.x[0]);
     uint32_t ip = 0;
-    if (!hostnet_active() || !name || !resolve_host(name, ip)) {
+    if (!hostnet_active() || name.empty() || !resolve_host(name, ip)) {
         c.x[0] = 0;
         return;
     }
     struct Result {
         HostEnt ent;
         uint32_t address;
-        uint32_t* addresses[2];
-        char* aliases[1];
+        GuestPtr<uint32_t> addresses[2];
+        GuestPtr<char> aliases[1];
         char name[kSlotSize - 0x40];
     };
     static_assert(sizeof(Result) == kSlotSize);
-    auto* r = as<Result>(resolver_slot());  // zeroed: the lists end with a null
+    const uint64_t slot = resolver_slot();
+    auto* r = as<Result>(slot);  // zeroed: the lists end with a null
     r->address = ip;
-    r->addresses[0] = &r->address;
-    std::strncpy(r->name, name, sizeof r->name - 1);
-    r->ent = {r->name, r->aliases, kAfInet, sizeof r->address, r->addresses};
-    c.x[0] = uint64_t(&r->ent);
+    r->addresses[0] = slot + offsetof(Result, address);
+    std::strncpy(r->name, name.c_str(), sizeof r->name - 1);
+    r->ent = {
+        slot + offsetof(Result, name),
+        slot + offsetof(Result, aliases),
+        kAfInet,
+        sizeof r->address,
+        slot + offsetof(Result, addresses),
+    };
+    c.x[0] = slot + offsetof(Result, ent);
 }
 
 void hostnet_GetLastErrno(CPU& c) { c.x[0] = uint64_t(uint32_t(t_errno)); }
