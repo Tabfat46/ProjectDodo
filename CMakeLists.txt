@@ -692,6 +692,7 @@ if(EMSCRIPTEN)
         runtime/src/wasm_guest_memory.cpp
         runtime/src/vk_webgpu_transport.cpp
         runtime/src/vk_webgpu_protocol.cpp
+        runtime/src/vk_webgpu_driver.cpp
     )
 endif()
 file(GLOB NX_GAME_SOURCES CONFIGURE_DEPENDS "${NX_GAME_DIR}/*.cpp")
