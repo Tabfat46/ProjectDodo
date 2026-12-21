@@ -11,7 +11,8 @@ int main() {
     assert(nx::wasm::initialize_guest_memory(base, 0x10000000, 16 * page));
     assert(nx::wasm::initialize_guest_memory_arena(base + 0x1000000, 0x1000000));
 
-    VkMemoryAllocateInfo info{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    VkMemoryAllocateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     info.allocationSize = 8192;
     info.memoryTypeIndex = 1;  // host-visible, coherent
     VkDeviceMemory memory = VK_NULL_HANDLE;
@@ -28,7 +29,8 @@ int main() {
     assert(nx::wasm::write_guest_memory(guest_address + 64, &marker, sizeof(marker)));
     assert(nx::wasm::guest_memory_range_dirty(guest_address, 8192));
 
-    VkMappedMemoryRange range{VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE};
+    VkMappedMemoryRange range{};
+    range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
     range.memory = memory;
     range.offset = 0;
     range.size = VK_WHOLE_SIZE;
