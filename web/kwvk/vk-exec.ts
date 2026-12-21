@@ -1126,7 +1126,6 @@ class Exec {
 			case "vkCmdSetEvent2":
 			case "vkCmdResetEvent2":
 			case "vkCmdWaitEvents2":
-			case "vkCmdWriteTimestamp2":
 				break;
 			case "vkCmdResetQueryPool": {
 				this.outside();
