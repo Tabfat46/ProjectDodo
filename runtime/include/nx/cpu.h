@@ -1,7 +1,7 @@
 ﻿// Guest CPU context and helpers used by recompiled AArch64 code.
 //
-// Guest memory is host memory: the module is mapped at NX_BASE and every guest pointer is a host pointer.
-// Both sides are little endian, so loads and stores are plain (unaligned-safe) memory accesses.
+// Native hosts map guest memory at NX_BASE so guest addresses are host pointers. WebAssembly keeps guest addresses
+// as 64-bit tokens and resolves accesses through its sparse page table. Both sides are little endian.
 #pragma once
 
 #include <bit>
