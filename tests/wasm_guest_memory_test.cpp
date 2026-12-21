@@ -3,6 +3,7 @@
 #include <array>
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <thread>
 #include <vector>
@@ -33,6 +34,9 @@ int main() {
     std::array<uint8_t, 32> copied{};
     assert(memory.read(boundary, copied.data(), copied.size()));
     assert(copied == pattern);
+    auto* contiguous = static_cast<uint8_t*>(memory.pointer(boundary, pattern.size()));
+    assert(contiguous);
+    assert(std::memcmp(contiguous, pattern.data(), pattern.size()) == 0);
 
     assert(!memory.read(base - 1, copied.data(), 1));
     assert(!memory.write(UINT64_MAX - 2, pattern.data(), pattern.size()));
