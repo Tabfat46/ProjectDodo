@@ -2,7 +2,6 @@
 emit.Emitter."""
 import re
 
-
 from .emit import VAS, Reg
 
 
@@ -23,7 +22,7 @@ class VecLdSt:
             a = f"c.x[{Reg(i.reg_name(mem.mem.base)).n}]"
         parts = [f"uint64_t a = {a};"]
         esz = bits // 8
-        lane_m = re.search(r"\\}}\\[(\\d+)\\]", i.op_str)  # capstone omits the lane index on multi-register lists
+        lane_m = re.search(r"\}\[(\d+)\]", i.op_str)  # capstone omits the lane index on multi-register lists
         if o0.vector_index != -1 or lane_m:  # single lane
             lane = o0.vector_index if o0.vector_index != -1 else int(lane_m.group(1))
             for k, r in enumerate(rs):
