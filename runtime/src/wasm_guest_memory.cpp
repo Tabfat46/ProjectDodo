@@ -12,7 +12,10 @@ std::unique_ptr<GuestMemory> g_guest_memory;
 }
 
 GuestMemory::Leaf::Leaf() {
-    for (auto& page : pages) page.store(nullptr, std::memory_order_relaxed);
+    for (auto& page : pages) {
+        page.data.store(nullptr, std::memory_order_relaxed);
+        page.block_base.store(nullptr, std::memory_order_relaxed);
+    }
 }
 
 GuestMemory::GuestMemory(uint64_t base, uint64_t size, uint64_t resident_limit)
@@ -40,7 +43,13 @@ GuestMemory::Leaf* GuestMemory::leaf_for(uint64_t page_index) const noexcept {
 std::byte* GuestMemory::page_for(uint64_t page_index) const noexcept {
     Leaf* leaf = leaf_for(page_index);
     if (!leaf) return nullptr;
-    return leaf->pages[static_cast<size_t>(page_index % kLeafPages)].load(std::memory_order_acquire);
+    return leaf->pages[static_cast<size_t>(page_index % kLeafPages)].data.load(std::memory_order_acquire);
+}
+
+std::byte* GuestMemory::block_for(uint64_t page_index) const noexcept {
+    Leaf* leaf = leaf_for(page_index);
+    if (!leaf) return nullptr;
+    return leaf->pages[static_cast<size_t>(page_index % kLeafPages)].block_base.load(std::memory_order_acquire);
 }
 
 bool GuestMemory::range_committed(uint64_t first, uint64_t last) const noexcept {
@@ -116,8 +125,9 @@ bool GuestMemory::commit(uint64_t address, size_t length) {
             for (uint64_t page = 0; page < block.page_count; ++page) {
                 const uint64_t index = block.first_page + page;
                 Leaf* leaf = leaf_for(index);
-                leaf->pages[static_cast<size_t>(index % kLeafPages)].store(
-                    base + static_cast<size_t>(page * kPageSize), std::memory_order_release);
+                auto& entry = leaf->pages[static_cast<size_t>(index % kLeafPages)];
+                entry.block_base.store(base, std::memory_order_relaxed);
+                entry.data.store(base + static_cast<size_t>(page * kPageSize), std::memory_order_release);
             }
         }
         allocated_pages_ += missing_count;
@@ -137,7 +147,7 @@ void GuestMemory::decommit(uint64_t address, size_t length) {
     uint64_t removed = 0;
     for (uint64_t index = first;; ++index) {
         Leaf* leaf = leaf_for(index);
-        if (leaf && leaf->pages[static_cast<size_t>(index % kLeafPages)].exchange(nullptr, std::memory_order_acq_rel))
+        if (leaf && leaf->pages[static_cast<size_t>(index % kLeafPages)].data.exchange(nullptr, std::memory_order_acq_rel))
             ++removed;
         if (index == last) break;
     }
@@ -197,10 +207,12 @@ void* GuestMemory::pointer(uint64_t address, size_t length) {
     const uint64_t first = offset / kPageSize;
     const uint64_t last = (offset + uint64_t(length) - 1) / kPageSize;
     std::byte* first_page = page_for(first);
-    if (!first_page) return nullptr;
+    std::byte* block_base = block_for(first);
+    if (!first_page || !block_base) return nullptr;
     for (uint64_t index = first + 1; index <= last; ++index) {
         std::byte* page = page_for(index);
-        if (!page || page != first_page + static_cast<size_t>((index - first) * kPageSize)) return nullptr;
+        if (!page || block_for(index) != block_base ||
+            page != first_page + static_cast<size_t>((index - first) * kPageSize)) return nullptr;
     }
     return first_page + size_t(offset % kPageSize);
 }
