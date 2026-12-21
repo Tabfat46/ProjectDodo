@@ -30,8 +30,29 @@ export async function createVkWebGpu(canvas: HTMLCanvasElement, shaders: any, lo
     return {
         renderer,
         connect: (send: (bytes: Uint8Array) => void, close?: () => void) => renderer.connect(send, close),
+        attachEmscriptenModule(module: any) {
+            const connection = renderer.connect(
+                (bytes) => {
+                    const ptr = module._malloc(bytes.length);
+                    module.HEAPU8.set(bytes, ptr);
+                    module._webvk_on_reply(ptr, bytes.length);
+                    module._free(ptr);
+                },
+                () => {
+                    const message = new TextEncoder().encode("WebGPU Vulkan connection closed");
+                    const ptr = module._malloc(message.length + 1);
+                    module.HEAPU8.set(message, ptr);
+                    module.HEAPU8[ptr + message.length] = 0;
+                    module._webvk_on_lost(ptr);
+                    module._free(ptr);
+                },
+            );
+            (globalThis as any).__projectdodoVkConnection = connection;
+            return connection;
+        },
         lost: renderer.lost,
         dispose() {
+            delete (globalThis as any).__projectdodoVkConnection;
             device.destroy?.();
         },
     };
