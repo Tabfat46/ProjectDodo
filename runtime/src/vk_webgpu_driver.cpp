@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "vk_webgpu_protocol.h"
+#include "platform.h"
 #include "wasm_guest_memory.h"
 
 namespace nx::vk_webgpu {
@@ -657,6 +658,173 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBindImageMemory2KHR(VkDevice device, uint32_t c
                                                       const VkBindImageMemoryInfo* infos) {
     return nx::vk_webgpu::vkBindImageMemory2(device, count, infos);
 }
+
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(VkDevice, const VkSwapchainCreateInfoKHR* info,
+                                                      const VkAllocationCallbacks*, VkSwapchainKHR* output) {
+    if (!info || !output || !info->imageExtent.width || !info->imageExtent.height || !info->minImageCount)
+        return VK_ERROR_INITIALIZATION_FAILED;
+    auto* swapchain = new (std::nothrow) Swapchain;
+    if (!swapchain) return VK_ERROR_OUT_OF_HOST_MEMORY;
+    swapchain->extent = info->imageExtent;
+    swapchain->format = info->imageFormat;
+    const uint32_t image_count = std::clamp(info->minImageCount, 2u, 3u);
+    swapchain->images.reserve(image_count);
+    VkImageCreateInfo image_info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
+    image_info.imageType = VK_IMAGE_TYPE_2D;
+    image_info.format = info->imageFormat;
+    image_info.extent = {info->imageExtent.width, info->imageExtent.height, 1};
+    image_info.mipLevels = 1;
+    image_info.arrayLayers = std::max(1u, info->imageArrayLayers);
+    image_info.samples = VK_SAMPLE_COUNT_1_BIT;
+    image_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    image_info.usage = info->imageUsage;
+    image_info.sharingMode = info->imageSharingMode;
+    image_info.queueFamilyIndexCount = info->queueFamilyIndexCount;
+    image_info.pQueueFamilyIndices = info->pQueueFamilyIndices;
+    image_info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+    for (uint32_t i = 0; i < image_count; ++i) {
+        VkImage image = VK_NULL_HANDLE;
+        const VkResult result = nx::vk_webgpu::vkCreateImage(VK_NULL_HANDLE, &image_info, nullptr, &image);
+        if (result != VK_SUCCESS) {
+            for (VkImage created : swapchain->images) nx::vk_webgpu::vkDestroyImage(VK_NULL_HANDLE, created, nullptr);
+            delete swapchain;
+            return result;
+        }
+        swapchain->images.push_back(image);
+    }
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_swapchains.push_back(swapchain);
+    }
+    *output = make_handle<VkSwapchainKHR>(swapchain);
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkDestroySwapchainKHR(VkDevice, VkSwapchainKHR handle, const VkAllocationCallbacks*) {
+    Swapchain* swapchain = get_swapchain(handle);
+    if (!swapchain) return;
+    {
+        std::lock_guard lock(g_driver_mutex);
+        g_swapchains.erase(std::remove(g_swapchains.begin(), g_swapchains.end(), swapchain), g_swapchains.end());
+    }
+    for (VkImage image : swapchain->images) nx::vk_webgpu::vkDestroyImage(VK_NULL_HANDLE, image, nullptr);
+    delete swapchain;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkGetSwapchainImagesKHR(VkDevice, VkSwapchainKHR handle,
+                                                        uint32_t* count, VkImage* images) {
+    Swapchain* swapchain = get_swapchain(handle);
+    if (!swapchain || !count) return VK_ERROR_OUT_OF_DATE_KHR;
+    const uint32_t available = static_cast<uint32_t>(swapchain->images.size());
+    if (!images) {
+        *count = available;
+        return VK_SUCCESS;
+    }
+    const uint32_t written = std::min(*count, available);
+    std::copy_n(swapchain->images.begin(), written, images);
+    *count = written;
+    return written < available ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkAcquireNextImageKHR(VkDevice, VkSwapchainKHR handle, uint64_t,
+                                                      VkSemaphore, VkFence, uint32_t* index) {
+    Swapchain* swapchain = get_swapchain(handle);
+    if (!swapchain || !index || swapchain->images.empty()) return VK_ERROR_OUT_OF_DATE_KHR;
+    *index = swapchain->next_image++ % static_cast<uint32_t>(swapchain->images.size());
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkQueuePresentKHR(VkQueue, const VkPresentInfoKHR* info) {
+    if (!info || (info->swapchainCount && (!info->pSwapchains || !info->pImageIndices)))
+        return VK_ERROR_INITIALIZATION_FAILED;
+    VkResult overall = VK_SUCCESS;
+    for (uint32_t i = 0; i < info->swapchainCount; ++i) {
+        Swapchain* swapchain = get_swapchain(info->pSwapchains[i]);
+        VkResult result = VK_SUCCESS;
+        if (!swapchain || info->pImageIndices[i] >= swapchain->images.size()) {
+            result = VK_ERROR_OUT_OF_DATE_KHR;
+        } else {
+            Image* image = get_image(swapchain->images[info->pImageIndices[i]]);
+            if (!image) {
+                result = VK_ERROR_OUT_OF_DATE_KHR;
+            } else {
+                try {
+                    const std::string message = "{\"op\":\"present\",\"image\":" +
+                        std::to_string(image->id) + ",\"readback\":0}";
+                    (void)request(message);
+                } catch (...) {
+                    result = VK_ERROR_DEVICE_LOST;
+                    g_device_lost.store(true, std::memory_order_relaxed);
+                }
+            }
+        }
+        if (info->pResults) info->pResults[i] = result;
+        if (overall == VK_SUCCESS && result != VK_SUCCESS) overall = result;
+    }
+    return overall;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkQueueWaitIdle(VkQueue) { return VK_SUCCESS; }
+VKAPI_ATTR VkResult VKAPI_CALL vkDeviceWaitIdle(VkDevice) { return VK_SUCCESS; }
+
+VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceSupportKHR(
+    VkPhysicalDevice, uint32_t family, VkSurfaceKHR, VkBool32* supported) {
+    if (!supported) return VK_ERROR_INITIALIZATION_FAILED;
+    *supported = family == 0 ? VK_TRUE : VK_FALSE;
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
+    VkPhysicalDevice, VkSurfaceKHR, VkSurfaceCapabilitiesKHR* caps) {
+    if (!caps) return VK_ERROR_INITIALIZATION_FAILED;
+    const auto [width, height] = plat::window_size();
+    caps->minImageCount = 2;
+    caps->maxImageCount = 3;
+    caps->currentExtent = {width > 0 ? static_cast<uint32_t>(width) : 1280u,
+                           height > 0 ? static_cast<uint32_t>(height) : 720u};
+    caps->minImageExtent = {1, 1};
+    caps->maxImageExtent = {16384, 16384};
+    caps->maxImageArrayLayers = 1;
+    caps->supportedTransforms = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    caps->currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    caps->supportedCompositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    caps->supportedUsageFlags = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+                                VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceFormatsKHR(
+    VkPhysicalDevice, VkSurfaceKHR, uint32_t* count, VkSurfaceFormatKHR* formats) {
+    if (!count) return VK_ERROR_INITIALIZATION_FAILED;
+    static constexpr VkSurfaceFormatKHR available[] = {
+        {VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR},
+        {VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR},
+    };
+    if (!formats) {
+        *count = 2;
+        return VK_SUCCESS;
+    }
+    const uint32_t written = std::min(*count, 2u);
+    std::copy_n(std::begin(available), written, formats);
+    *count = written;
+    return written < 2 ? VK_INCOMPLETE : VK_SUCCESS;
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfacePresentModesKHR(
+    VkPhysicalDevice, VkSurfaceKHR, uint32_t* count, VkPresentModeKHR* modes) {
+    if (!count) return VK_ERROR_INITIALIZATION_FAILED;
+    if (!modes) {
+        *count = 1;
+        return VK_SUCCESS;
+    }
+    if (*count == 0) return VK_INCOMPLETE;
+    modes[0] = VK_PRESENT_MODE_FIFO_KHR;
+    *count = 1;
+    return VK_SUCCESS;
+}
+
+VKAPI_ATTR void VKAPI_CALL vkDestroySurfaceKHR(VkInstance, VkSurfaceKHR, const VkAllocationCallbacks*) {}
 
 VKAPI_ATTR VkResult VKAPI_CALL vkAllocateMemory(VkDevice, const VkMemoryAllocateInfo* info,
                                                  const VkAllocationCallbacks*, VkDeviceMemory* memory) {
