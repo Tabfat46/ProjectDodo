@@ -30,7 +30,7 @@ jobs:
           PY
       - name: GCC browser-path helper test
         run: |
-          g++ -std=c++20 -O2 -Wall -Wextra -Werror -D__EMSCRIPTEN__ \
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -Wno-attributes -D__EMSCRIPTEN__ \
             -Iruntime/include tests/wasm_cpu_helpers_test.cpp -o /tmp/wasm_cpu_helpers_gcc
           /tmp/wasm_cpu_helpers_gcc
       - name: Clang browser-path helper test
