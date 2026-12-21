@@ -1,5 +1,6 @@
 #include "wasm_guest_memory.h"
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cstdint>
@@ -75,6 +76,26 @@ int main() {
     assert(!nx::wasm::read_guest_memory(singleton_base, &guest_round_trip, sizeof(guest_round_trip)));
     nx::wasm::decommit_guest_memory(singleton_base + page, page);
     assert(!nx::wasm::read_guest_memory(singleton_base + page + 12, &guest_round_trip, sizeof(guest_round_trip)));
+
+    // Vulkan host-visible mappings use a separate guest-address arena, not wasm32 host pointers.
+    assert(nx::wasm::initialize_guest_memory(singleton_base, 0x10000000, 8 * page));
+    assert(nx::wasm::initialize_guest_memory_arena(singleton_base + 0x1000000, 0x1000000));
+    uint64_t mapped = 0;
+    assert(nx::wasm::allocate_guest_memory_address(5000, 0x10000, mapped));
+    assert(mapped % 0x10000 == 0);
+    std::array<uint8_t, 8192> mapped_bytes{};
+    mapped_bytes.fill(0xCC);
+    assert(nx::wasm::read_guest_memory(mapped, mapped_bytes.data(), mapped_bytes.size()));
+    assert(std::all_of(mapped_bytes.begin(), mapped_bytes.end(), [](uint8_t x) { return x == 0; }));
+    assert(nx::wasm::write_guest_memory(mapped, pattern.data(), pattern.size()));
+    assert(nx::wasm::release_guest_memory_address(mapped));
+    uint64_t reused = 0;
+    assert(nx::wasm::allocate_guest_memory_address(5000, 0x10000, reused));
+    assert(reused == mapped);
+    mapped_bytes.fill(0xCC);
+    assert(nx::wasm::read_guest_memory(reused, mapped_bytes.data(), mapped_bytes.size()));
+    assert(std::all_of(mapped_bytes.begin(), mapped_bytes.end(), [](uint8_t x) { return x == 0; }));
+    assert(nx::wasm::release_guest_memory_address(reused));
 
     // The second page-table level boundary must not alias adjacent guest pages.
     constexpr uint64_t leaf_base = 0x0000002000000000ull;
