@@ -1,0 +1,52 @@
+name: WebAssembly compatibility checks
+
+on:
+  push:
+    branches:
+      - web/wasm-platform-prototype
+  pull_request:
+    branches:
+      - web/wasm-platform-prototype
+
+permissions:
+  contents: read
+
+jobs:
+  guest-memory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python recompiler syntax and source fingerprint
+        run: |
+          python3 -m compileall -q recomp
+          python3 - <<'PY'
+          from pathlib import Path
+          from tools.setup_acnh import recomp_hash
+          recorded = Path("prepare/recomp/SOURCE").read_text().strip()
+          actual = recomp_hash()
+          print(f"recompiler fingerprint: {actual}")
+          if actual != recorded:
+              raise SystemExit(f"fingerprint mismatch: SOURCE has {recorded}")
+          PY
+      - name: GCC browser-path helper test
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -D__EMSCRIPTEN__ \
+            -Iruntime/include tests/wasm_cpu_helpers_test.cpp -o /tmp/wasm_cpu_helpers_gcc
+          /tmp/wasm_cpu_helpers_gcc
+      - name: Clang browser-path helper test
+        run: |
+          clang++ -std=c++20 -O2 -Wall -Wextra -Werror -D__EMSCRIPTEN__ \
+            -Iruntime/include tests/wasm_cpu_helpers_test.cpp -o /tmp/wasm_cpu_helpers_clang
+          /tmp/wasm_cpu_helpers_clang
+      - name: Address and undefined behavior sanitizers
+        run: |
+          g++ -std=c++20 -O1 -g -D__EMSCRIPTEN__ -fsanitize=address,undefined \
+            -fno-omit-frame-pointer -Iruntime/include tests/wasm_cpu_helpers_test.cpp \
+            -o /tmp/wasm_cpu_helpers_san
+          ASAN_OPTIONS=detect_leaks=1 /tmp/wasm_cpu_helpers_san
+      - name: Sparse guest-memory regression test
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -Werror -pthread -Iruntime/src \
+            tests/wasm_guest_memory_test.cpp runtime/src/wasm_guest_memory.cpp \
+            -o /tmp/wasm_guest_memory
+          /tmp/wasm_guest_memory
