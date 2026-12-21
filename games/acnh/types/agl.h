@@ -84,7 +84,7 @@ struct Renderer {
     uint8_t _unk_0[0x20];
     int32_t layer_capacity;
     uint8_t _pad_24[0x4];
-    Layer** layers;
+    nx::GuestPointer<Layer*> layers;
 };
 static_assert(offsetof(Renderer, layer_capacity) == 0x20);
 static_assert(offsetof(Renderer, layers) == 0x28);
