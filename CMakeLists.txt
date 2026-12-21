@@ -680,6 +680,10 @@ set(NX_RUNTIME_SOURCES
     runtime/src/vk_gen.cpp
     runtime/src/vk_present.cpp
 )
+
+if(EMSCRIPTEN)
+    list(APPEND NX_RUNTIME_SOURCES runtime/src/wasm_guest_memory.cpp)
+endif()
 file(GLOB NX_GAME_SOURCES CONFIGURE_DEPENDS "${NX_GAME_DIR}/*.cpp")
 list(APPEND NX_RUNTIME_SOURCES ${NX_GAME_SOURCES})
 
