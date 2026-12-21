@@ -17,6 +17,9 @@ bool wasm_guest_write(uint64_t address, const void* source, size_t size) {
 void* wasm_guest_pointer(uint64_t address, size_t) {
     return reinterpret_cast<void*>(address);
 }
+void* wasm_guest_write_pointer(uint64_t address, size_t) {
+    return reinterpret_cast<void*>(address);
+}
 }  // namespace nx
 
 int main() {
