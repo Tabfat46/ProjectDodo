@@ -29,6 +29,20 @@ T* as(uint64_t address) {
 #endif
 }
 
+// A pointer stored inside guest memory is always a 64-bit guest address, even in a wasm32 host.
+template <typename T>
+struct GuestPtr {
+    uint64_t address = 0;
+    constexpr GuestPtr() = default;
+    constexpr GuestPtr(uint64_t guest_address) : address(guest_address) {}
+    T* get() const { return address ? as<T>(address) : nullptr; }
+    operator T*() const { return get(); }
+    T* operator->() const { return get(); }
+    explicit operator uint64_t() const { return address; }
+    explicit operator bool() const { return address != 0; }
+};
+static_assert(sizeof(GuestPtr<void>) == sizeof(uint64_t));
+
 // What a vtable symbol (_ZTV...) starts with; an object's vtable pointer is the address right after it
 struct VtablePrefix {
     int64_t offset_to_top;
@@ -37,7 +51,7 @@ struct VtablePrefix {
 
 // What x29 points at: the caller's record and the return address
 struct FrameRecord {
-    const FrameRecord* previous;
+    GuestPtr<const FrameRecord> previous;
     uint64_t lr;
 };
 
