@@ -98,22 +98,11 @@ fn scalar_sample_type(kind: ScalarKind) -> &'static str {
 }
 
 fn storage_format_name(format: naga::StorageFormat) -> String {
-    use naga::StorageFormat::*;
-    let name = match format {
-        R8Unorm => "r8unorm", R8Snorm => "r8snorm", R8Uint => "r8uint", R8Sint => "r8sint",
-        R16Uint => "r16uint", R16Sint => "r16sint", R16Float => "r16float",
-        Rg8Unorm => "rg8unorm", Rg8Snorm => "rg8snorm", Rg8Uint => "rg8uint", Rg8Sint => "rg8sint",
-        R32Uint => "r32uint", R32Sint => "r32sint", R32Float => "r32float",
-        Rg16Uint => "rg16uint", Rg16Sint => "rg16sint", Rg16Float => "rg16float",
-        Rgba8Unorm => "rgba8unorm", Rgba8Snorm => "rgba8snorm", Rgba8Uint => "rgba8uint", Rgba8Sint => "rgba8sint",
-        Bgra8Unorm => "bgra8unorm",
-        Rgb10a2Uint => "rgb10a2uint", Rgb10a2Unorm => "rgb10a2unorm",
-        Rg32Uint => "rg32uint", Rg32Sint => "rg32sint", Rg32Float => "rg32float",
-        Rgba16Uint => "rgba16uint", Rgba16Sint => "rgba16sint", Rgba16Float => "rgba16float",
-        Rgba32Uint => "rgba32uint", Rgba32Sint => "rgba32sint", Rgba32Float => "rgba32float",
-        R11G11B10Float => "rg11b10ufloat",
-    };
-    name.to_string()
+    let debug = format!("{format:?}");
+    match debug.as_str() {
+        "R11G11B10Float" | "Rg11b10Float" => "rg11b10ufloat".to_string(),
+        _ => debug.to_ascii_lowercase(),
+    }
 }
 
 fn binding_kind(space: &AddressSpace, inner: &TypeInner) -> Result<(String, Option<String>, Option<String>, Option<bool>, Option<String>, Option<String>, Option<bool>), String> {
