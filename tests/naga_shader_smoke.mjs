@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const wasm = fs.readFileSync("web/kwvk/dist/shader.wasm");
+const spv = fs.readFileSync("/tmp/projectdodo-shader-smoke.spv");
+const opts = Buffer.from(JSON.stringify({ stage: "vertex", entryPoint: "main", flipY: false }));
+const { instance } = await WebAssembly.instantiate(wasm, {});
+const e = instance.exports;
+const spvPtr = e.alloc_input(spv.length);
+const optsPtr = e.alloc_input(opts.length);
+new Uint8Array(e.memory.buffer).set(spv, spvPtr);
+new Uint8Array(e.memory.buffer).set(opts, optsPtr);
+const packed = e.translate(spvPtr, spv.length, optsPtr, opts.length);
+const resultPtr = Number((packed >> 32n) & 0xffffffffn);
+const resultLength = Number(packed & 0xffffffffn);
+const resultBytes = new Uint8Array(e.memory.buffer, resultPtr, resultLength).slice();
+e.free_result(resultPtr, resultLength);
+e.free_input(spvPtr, spv.length);
+e.free_input(optsPtr, opts.length);
+const result = JSON.parse(new TextDecoder().decode(resultBytes));
+assert.equal(result.error, undefined, result.error);
+assert.match(result.wgsl, /@vertex/);
+assert.match(result.wgsl, /fn main/);
+assert.deepEqual(result.bindings, []);
+console.log("Naga SPIR-V -> WGSL smoke test passed");
