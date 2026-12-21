@@ -400,7 +400,13 @@ void w_vkMapMemory2(CPU& c) {
 #endif
 }
 
-void w_vkMapMemory2KHR(CPU& c) { w_vkMapMemory2(c); }
+void w_vkMapMemory2KHR(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    w_vkMapMemory2(c);
+#else
+    c.x[0] = ret_u64(p_vkMapMemory2KHR(arg<VkDevice>(c.x[0]), arg<const VkMemoryMapInfo*>(c.x[1]), arg<void**>(c.x[2])));
+#endif
+}
 
 void w_vkUnmapMemory2(CPU& c) {
 #if defined(__EMSCRIPTEN__)
@@ -412,7 +418,13 @@ void w_vkUnmapMemory2(CPU& c) {
 #endif
 }
 
-void w_vkUnmapMemory2KHR(CPU& c) { w_vkUnmapMemory2(c); }
+void w_vkUnmapMemory2KHR(CPU& c) {
+#if defined(__EMSCRIPTEN__)
+    w_vkUnmapMemory2(c);
+#else
+    c.x[0] = ret_u64(p_vkUnmapMemory2KHR(arg<VkDevice>(c.x[0]), arg<const VkMemoryUnmapInfo*>(c.x[1])));
+#endif
+}
 
 
 }  // namespace
