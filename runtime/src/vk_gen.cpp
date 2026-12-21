@@ -2804,8 +2804,6 @@ NX_HLE("vkEnumeratePhysicalDeviceShaderInstrumentationMetricsARM", w_vkEnumerate
 
 
 PFN_vkFlushMappedMemoryRanges p_vkFlushMappedMemoryRanges = nullptr;
-static void w_vkFlushMappedMemoryRanges(CPU& c) { c.x[0] = ret_u64(p_vkFlushMappedMemoryRanges(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]), arg<const VkMappedMemoryRange*>(c.x[2]))); }
-NX_HLE("vkFlushMappedMemoryRanges", w_vkFlushMappedMemoryRanges);
 
 
 
@@ -4123,8 +4121,6 @@ NX_HLE("vkInitializePerformanceApiINTEL", w_vkInitializePerformanceApiINTEL);
 
 
 PFN_vkInvalidateMappedMemoryRanges p_vkInvalidateMappedMemoryRanges = nullptr;
-static void w_vkInvalidateMappedMemoryRanges(CPU& c) { c.x[0] = ret_u64(p_vkInvalidateMappedMemoryRanges(arg<VkDevice>(c.x[0]), arg<uint32_t>(c.x[1]), arg<const VkMappedMemoryRange*>(c.x[2]))); }
-NX_HLE("vkInvalidateMappedMemoryRanges", w_vkInvalidateMappedMemoryRanges);
 
 
 
@@ -4141,20 +4137,14 @@ NX_HLE("vkLatencySleepNV", w_vkLatencySleepNV);
 
 
 PFN_vkMapMemory p_vkMapMemory = nullptr;
-static void w_vkMapMemory(CPU& c) { c.x[0] = ret_u64(p_vkMapMemory(arg<VkDevice>(c.x[0]), arg<VkDeviceMemory>(c.x[1]), arg<VkDeviceSize>(c.x[2]), arg<VkDeviceSize>(c.x[3]), arg<VkMemoryMapFlags>(c.x[4]), arg<void**>(c.x[5]))); }
-NX_HLE("vkMapMemory", w_vkMapMemory);
 
 
 
 PFN_vkMapMemory2 p_vkMapMemory2 = nullptr;
-static void w_vkMapMemory2(CPU& c) { c.x[0] = ret_u64(p_vkMapMemory2(arg<VkDevice>(c.x[0]), arg<const VkMemoryMapInfo*>(c.x[1]), arg<void**>(c.x[2]))); }
-NX_HLE("vkMapMemory2", w_vkMapMemory2);
 
 
 
 PFN_vkMapMemory2KHR p_vkMapMemory2KHR = nullptr;
-static void w_vkMapMemory2KHR(CPU& c) { c.x[0] = ret_u64(p_vkMapMemory2KHR(arg<VkDevice>(c.x[0]), arg<const VkMemoryMapInfo*>(c.x[1]), arg<void**>(c.x[2]))); }
-NX_HLE("vkMapMemory2KHR", w_vkMapMemory2KHR);
 
 
 
@@ -4492,20 +4482,14 @@ NX_HLE("vkUninitializePerformanceApiINTEL", w_vkUninitializePerformanceApiINTEL)
 
 
 PFN_vkUnmapMemory p_vkUnmapMemory = nullptr;
-static void w_vkUnmapMemory(CPU& c) { p_vkUnmapMemory(arg<VkDevice>(c.x[0]), arg<VkDeviceMemory>(c.x[1])); }
-NX_HLE("vkUnmapMemory", w_vkUnmapMemory);
 
 
 
 PFN_vkUnmapMemory2 p_vkUnmapMemory2 = nullptr;
-static void w_vkUnmapMemory2(CPU& c) { c.x[0] = ret_u64(p_vkUnmapMemory2(arg<VkDevice>(c.x[0]), arg<const VkMemoryUnmapInfo*>(c.x[1]))); }
-NX_HLE("vkUnmapMemory2", w_vkUnmapMemory2);
 
 
 
 PFN_vkUnmapMemory2KHR p_vkUnmapMemory2KHR = nullptr;
-static void w_vkUnmapMemory2KHR(CPU& c) { c.x[0] = ret_u64(p_vkUnmapMemory2KHR(arg<VkDevice>(c.x[0]), arg<const VkMemoryUnmapInfo*>(c.x[1]))); }
-NX_HLE("vkUnmapMemory2KHR", w_vkUnmapMemory2KHR);
 
 
 
