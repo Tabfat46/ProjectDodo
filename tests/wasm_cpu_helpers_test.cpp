@@ -2,7 +2,19 @@
 
 #include <cassert>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
+
+namespace nx {
+bool wasm_guest_read(uint64_t address, void* destination, size_t size) {
+    std::memcpy(destination, reinterpret_cast<const void*>(address), size);
+    return true;
+}
+bool wasm_guest_write(uint64_t address, const void* source, size_t size) {
+    std::memcpy(reinterpret_cast<void*>(address), source, size);
+    return true;
+}
+}  // namespace nx
 
 int main() {
     alignas(16) uint64_t words[4]{};
