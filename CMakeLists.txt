@@ -707,7 +707,7 @@ if(EMSCRIPTEN)
     add_library(${NX_GAME} OBJECT ${NX_RUNTIME_SOURCES})
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_INCLUDE}")
     target_compile_options(${NX_GAME} PRIVATE -O2 -fvisibility=hidden -ffp-contract=off -pthread -msimd128)
-    target_compile_definitions(${NX_GAME} PRIVATE NX_WEB NX_GAME_DYNAMIC NX_GAME_ABI="web")
+    target_compile_definitions(${NX_GAME} PRIVATE NX_WEB NX_GAME_DYNAMIC NX_GAME_ABI="web" NX_NO_VPX NX_NO_VORBIS)
 elseif(ANDROID)
     # NativeActivity app: lib<game>.so, entry android_main (android_native_app_glue).
     set(GLUE "${ANDROID_NDK}/sources/android/native_app_glue")
