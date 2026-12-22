@@ -716,6 +716,18 @@ if(EMSCRIPTEN)
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_INCLUDE}")
     target_compile_options(${NX_GAME} PRIVATE -O2 -fvisibility=hidden -ffp-contract=off -fexceptions -pthread -msimd128 -sUSE_SDL=3)
     target_compile_definitions(${NX_GAME} PRIVATE NX_WEB NX_GAME_DYNAMIC NX_GAME_ABI="web" NX_NO_VPX NX_NO_VORBIS)
+    if(NX_GAME_LIBS)
+        # Generated game code is a WebAssembly side module. The main browser executable exports the runtime API;
+        # game_abi.cpp exposes the same checked module ABI as the desktop dynamic libraries.
+        add_library(${NX_GAME}_game MODULE runtime/src/game_abi.cpp)
+        target_include_directories(${NX_GAME}_game PRIVATE runtime/include)
+        target_compile_definitions(${NX_GAME}_game PRIVATE NX_GAME_ABI="web")
+        target_compile_options(${NX_GAME}_game PRIVATE -O2 -fvisibility=hidden -fexceptions -pthread -msimd128)
+        target_link_libraries(${NX_GAME}_game PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${NX_GAME_LIBS}>")
+        target_link_options(${NX_GAME}_game PRIVATE -pthread -fexceptions -sSIDE_MODULE=2 -sWASM_BIGINT=1)
+        set_target_properties(${NX_GAME}_game PROPERTIES PREFIX "lib" OUTPUT_NAME "${NX_GAME}"
+            SUFFIX ".so" LIBRARY_OUTPUT_DIRECTORY "${NX_GAME_DIR}/game/web-wasm32")
+    endif()
 elseif(ANDROID)
     # NativeActivity app: lib<game>.so, entry android_main (android_native_app_glue).
     set(GLUE "${ANDROID_NDK}/sources/android/native_app_glue")
@@ -1117,4 +1129,7 @@ if(EMSCRIPTEN)
         -sSTACK_SIZE=8388608 -sDEFAULT_PTHREAD_STACK_SIZE=67108864
         -sPTHREAD_POOL_SIZE=8 -sPTHREAD_POOL_SIZE_STRICT=0 -sWASM_BIGINT=1 -sEXIT_RUNTIME=0)
     add_custom_target(${NX_GAME}_web_bundle DEPENDS ${NX_GAME}_web)
+    if(TARGET ${NX_GAME}_game)
+        add_dependencies(${NX_GAME}_web_bundle ${NX_GAME}_game)
+    endif()
 endif()
