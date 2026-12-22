@@ -43,8 +43,16 @@ inline T arg(uint64_t v) {
     if constexpr (std::is_pointer_v<T> && !is_dispatchable_handle_v<T>) {
         using Pointee = std::remove_pointer_t<T>;
         using Base = std::remove_cv_t<Pointee>;
-        const size_t length = (std::is_void_v<Base> || std::is_function_v<Base>) ? 1 :
-            (is_dispatchable_handle_v<Base> ? sizeof(uint64_t) : sizeof(Pointee));
+        size_t length = 1;
+        if constexpr (std::is_void_v<Base> || std::is_function_v<Base>) {
+            length = 1;
+        } else if constexpr (is_dispatchable_handle_v<Base>) {
+            length = sizeof(uint64_t);
+        } else if constexpr (requires { sizeof(Pointee); }) {
+            length = sizeof(Pointee);
+        } else {
+            length = sizeof(uint64_t);  // opaque, non-dispatchable Vulkan handle
+        }
         void* mapped = wasm::guest_memory_pointer(v, length);
         if (!mapped) __builtin_trap();
         return reinterpret_cast<T>(mapped);
