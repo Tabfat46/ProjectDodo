@@ -149,7 +149,7 @@ void set_focus(CPU& c, FocusNavigator* mgr, FocusCursor* entry, FocusNode* targe
 
 // Whether the layout framework made this pane a ScissorPane (main+3a19720): it clips what is under it.
 bool is_scissor(const Pane* pane) {
-    auto list = pane->ext_user_data;
+    auto* list = static_cast<const nn::ui2d::ResExtUserDataList*>(pane->ext_user_data);
     if (!list) return false;
 
     auto* entries = reinterpret_cast<const nn::ui2d::ResExtUserData*>(list + 1);
@@ -165,7 +165,7 @@ bool is_scissor(const Pane* pane) {
 // (main+3a30834): the phone keeps its next page's icons enabled, beside the screen. False if there is none.
 bool visible_rect(const FocusNode* t, float (&centre)[2], float (&size)[2]) {
     const Pane* pane = nullptr;
-    if (auto accessor = t->pane_accessor; accessor && accessor->target) {
+    if (auto* accessor = static_cast<const PaneAccessor*>(t->pane_accessor); accessor && accessor->target) {
         uint32_t kind = *accessor->functions;
         if (kind >= 1 && kind <= 10) {
             pane = static_cast<const Pane*>(accessor->target);
@@ -380,7 +380,7 @@ void canvas_input(CPU& c, const KeyHandler* h, uint64_t f) {
 
     CanvasCursor& pen = *ctrl->cursor;
     const DesignEdit& edit = *ctrl->edit;
-    auto tool = edit.tools[edit.tool < 19 ? edit.tool : 0];
+    auto* tool = static_cast<DesignTool*>(edit.tools[edit.tool < 19 ? edit.tool : 0]);
     const bool known = pen.rect[0] != 0 && pen.rect[1] != 0 && pen.rect[2] != 0 && pen.rect[3] != 0 && pen.zoom > 0;
     if (!known || !tool || !(guest(c, tool->vtable[12], uint64_t(tool)) & 1)) {
         g_press = Press::None;
