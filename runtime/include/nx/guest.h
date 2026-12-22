@@ -67,16 +67,7 @@ struct GuestPtr {
 #endif
     GuestPtr& operator=(std::nullptr_t) { address = 0; return *this; }
     T* get() const {
-        if (!address) return nullptr;
-        if constexpr (std::is_void_v<std::remove_cv_t<T>>) {
-#if defined(__EMSCRIPTEN__)
-            return static_cast<T*>(wasm_guest_pointer(address, 1));
-#else
-            return reinterpret_cast<T*>(address);
-#endif
-        } else {
-            return as<T>(address);
-        }
+        return address ? as<T>(address) : nullptr;
     }
     operator T*() const { return get(); }
     template <typename U>
