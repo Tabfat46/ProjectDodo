@@ -1153,6 +1153,7 @@ if(EMSCRIPTEN)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/launcher.js" "${CMAKE_BINARY_DIR}/web-dist/launcher.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/_headers" "${CMAKE_BINARY_DIR}/web-dist/_headers"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/README.md" "${CMAKE_BINARY_DIR}/web-dist/README.md"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/serve.py" "${CMAKE_BINARY_DIR}/web-dist/serve.py"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/kwvk/dist/kwvk.js" "${CMAKE_BINARY_DIR}/web-dist/kwvk.js"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/kwvk/dist/shader.wasm" "${CMAKE_BINARY_DIR}/web-dist/shader.wasm"
         VERBATIM)

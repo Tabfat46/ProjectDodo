@@ -1,0 +1,76 @@
+import { chromium } from "playwright";
+
+const browser = await chromium.launch({
+    headless: true,
+    args: [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--enable-unsafe-webgpu",
+        "--enable-features=Vulkan",
+        "--use-angle=swiftshader"
+    ]
+});
+
+try {
+    const page = await browser.newPage();
+    const pageErrors = [];
+    page.on("pageerror", error => pageErrors.push(error.message));
+    await page.goto("http://127.0.0.1:8000/", { waitUntil: "domcontentloaded" });
+
+    const environment = await page.evaluate(() => ({
+        isolated: crossOriginIsolated,
+        sharedArrayBuffer: typeof SharedArrayBuffer !== "undefined",
+        webgpu: !!navigator.gpu
+    }));
+    if (!environment.isolated || !environment.sharedArrayBuffer) {
+        throw new Error("Browser did not enable cross-origin isolation and SharedArrayBuffer: " + JSON.stringify(environment));
+    }
+
+    const runtimeResult = await page.evaluate(async () => {
+        const { default: CreateProjectDodo } = await import("./acnh-web.mjs");
+        const runtime = await CreateProjectDodo({
+            canvas: document.querySelector("#screen"),
+            noInitialRun: true,
+            print: () => {},
+            printErr: message => console.error(message)
+        });
+        if (typeof runtime.mountProjectDodoIDBFS !== "function") {
+            throw new Error("The Emscripten module did not expose the IDBFS mount helper.");
+        }
+
+        const FS = runtime.FS;
+        const mount = populate => new Promise((resolve, reject) => {
+            runtime.mountProjectDodoIDBFS("/browser-smoke-user", populate, error => error ? reject(error) : resolve());
+        });
+        FS.mkdirTree("/browser-smoke-user");
+        await mount(true);
+        FS.writeFile("/browser-smoke-user/persistence-check.txt", new TextEncoder().encode("ProjectDodo-IDBFS-ok"));
+        await new Promise((resolve, reject) => FS.syncfs(false, error => error ? reject(error) : resolve()));
+
+        FS.unmount("/browser-smoke-user");
+        FS.mkdirTree("/browser-smoke-user");
+        await mount(true);
+        const restored = FS.readFile("/browser-smoke-user/persistence-check.txt", { encoding: "utf8" });
+        if (restored !== "ProjectDodo-IDBFS-ok") {
+            throw new Error("IndexedDB save did not survive an unmount/remount cycle.");
+        }
+        return { wasmBytes: runtime.HEAPU8?.byteLength ?? 0, restored };
+    });
+
+    let webgpuResult = "unavailable";
+    if (environment.webgpu) {
+        webgpuResult = await page.evaluate(async () => {
+            const adapter = await navigator.gpu.requestAdapter();
+            if (!adapter) return "no-adapter";
+            const { createVkWebGpu } = await import("./kwvk.js");
+            const host = await createVkWebGpu(document.querySelector("#screen"), undefined, () => {});
+            host.dispose();
+            return "renderer-ready";
+        });
+    }
+
+    if (pageErrors.length) throw new Error("Browser page errors: " + pageErrors.join("; "));
+    console.log("Browser WebAssembly startup passed:", JSON.stringify({ environment, runtimeResult, webgpuResult }));
+} finally {
+    await browser.close();
+}

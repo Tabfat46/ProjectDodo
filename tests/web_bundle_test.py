@@ -12,6 +12,7 @@ required = [
     "shader.wasm",
     "_headers",
     "README.md",
+    "serve.py",
 ]
 missing = [name for name in required if not (root / name).is_file() or (root / name).stat().st_size == 0]
 if missing:
