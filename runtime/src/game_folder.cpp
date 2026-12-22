@@ -7,6 +7,7 @@
 
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <string>
 #if defined(NX_WEB)
 #include <emscripten.h>
