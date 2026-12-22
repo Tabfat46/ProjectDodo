@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+required = [
+    "index.html",
+    "launcher.js",
+    "acnh-web.mjs",
+    "acnh-web.wasm",
+    "kwvk.js",
+    "shader.wasm",
+    "_headers",
+    "README.md",
+]
+missing = [name for name in required if not (root / name).is_file() or (root / name).stat().st_size == 0]
+if missing:
+    raise SystemExit("browser bundle is incomplete: " + ", ".join(missing))
+
+html = (root / "index.html").read_text()
+launcher = (root / "launcher.js").read_text()
+headers = (root / "_headers").read_text()
+if 'src="./launcher.js"' not in html:
+    raise SystemExit("index.html does not load launcher.js")
+if 'from "./acnh-web.mjs"' not in launcher or 'from "./kwvk.js"' not in launcher:
+    raise SystemExit("launcher imports do not match the staged bundle")
+if "Cross-Origin-Opener-Policy: same-origin" not in headers:
+    raise SystemExit("missing COOP header")
+if "Cross-Origin-Embedder-Policy: require-corp" not in headers:
+    raise SystemExit("missing COEP header")
+if "game/web-wasm32/libacnh_game.so" not in launcher:
+    raise SystemExit("launcher does not validate the browser side module")
+print("browser bundle contents and launcher wiring verified")

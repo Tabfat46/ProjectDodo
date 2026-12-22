@@ -116,3 +116,14 @@ jobs:
           emcmake cmake -S . -B /tmp/acnh-web-build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DNX_VULKAN_INCLUDE=/tmp/Vulkan-Headers/include -DNX_GAME_FROM_FOLDER=ON -DNX_LAUNCHER=OFF -DNX_TESTS=OFF
           cmake --build /tmp/acnh-web-build --target acnh_web_bundle --parallel 2 -- -k 0
+      - name: Verify staged browser bundle
+        run: |
+          node --check /tmp/acnh-web-build/web-dist/launcher.js
+          python3 tests/web_bundle_test.py /tmp/acnh-web-build/web-dist
+      - name: Upload browser build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectDodo-WebAssembly
+          path: /tmp/acnh-web-build/web-dist/
+          if-no-files-found: error
+          retention-days: 14

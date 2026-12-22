@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>ProjectDodo WebAssembly</title>
+  <style>
+    :root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; background: #101318; color: #e8edf3; }
+    body { max-width: 1100px; margin: 0 auto; padding: 24px; }
+    h1 { margin: 0 0 8px; font-size: 1.8rem; }
+    p { color: #b9c3cf; }
+    .panel { padding: 18px; background: #1a2029; border: 1px solid #303b49; border-radius: 12px; margin: 18px 0; }
+    button, input { font: inherit; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; background: #4c8bf5; color: white; cursor: pointer; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    input { max-width: 100%; }
+    #screen { display: block; width: 100%; aspect-ratio: 16 / 9; background: #05070a; border-radius: 10px; }
+    #status { min-height: 1.5em; color: #a9c8ff; }
+    #log { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 ui-monospace, monospace; color: #b7c2d0; }
+    .muted { font-size: .9rem; color: #93a0af; }
+  </style>
+</head>
+<body>
+  <h1>ProjectDodo — browser build</h1>
+  <p>WebAssembly runtime with a WebGPU-backed Vulkan renderer. You must supply your own legally obtained and prepared game data; none is included here.</p>
+  <section class="panel">
+    <p><strong>1. Select your prepared <code>private/acnh</code> folder.</strong></p>
+    <input id="game-folder" type="file" webkitdirectory directory multiple>
+    <p class="muted">The folder must contain analysis/main.bin, analysis/sdk.bin, extract/romfs, and game/web-wasm32/libacnh_game.so. Build that WebAssembly side module from your generated game sources first.</p>
+    <p><button id="launch" disabled>Load game and launch</button></p>
+    <div id="status" role="status" aria-live="polite">Checking browser support…</div>
+  </section>
+  <canvas id="screen" width="1280" height="720" aria-label="ProjectDodo game display"></canvas>
+  <section class="panel">
+    <strong>Runtime log</strong>
+    <pre id="log"></pre>
+  </section>
+  <script type="module" src="./launcher.js"></script>
+</body>
+</html>

@@ -74,7 +74,8 @@ if(NOT EXISTS "${NX_GAME_DIR}/game.cpp")
 endif()
 
 # Generated code of the game (python -m recomp <nso> <gen dir>/<module> --name <module> --base ...). Never committed.
-set(NX_GEN_DIR "${CMAKE_SOURCE_DIR}/private/${NX_GAME}/gen" CACHE PATH "Recompiled module sources")
+set(NX_GAME_DATA_DIR "${CMAKE_SOURCE_DIR}/private/${NX_GAME}" CACHE PATH "Prepared game folder used as NX_DATA_ROOT")
+set(NX_GEN_DIR "${NX_GAME_DATA_DIR}/gen" CACHE PATH "Recompiled module sources")
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     add_compile_options(-Wno-unused-label -Wno-unused-value -Wno-parentheses-equality -Wno-unused-variable
@@ -738,7 +739,7 @@ if(EMSCRIPTEN)
         target_link_libraries(${NX_GAME}_game PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${NX_GAME_LIBS}>")
         target_link_options(${NX_GAME}_game PRIVATE -pthread -fexceptions -sSIDE_MODULE=2 -sWASM_BIGINT=1)
         set_target_properties(${NX_GAME}_game PROPERTIES PREFIX "lib" OUTPUT_NAME "${NX_GAME}"
-            SUFFIX ".so" LIBRARY_OUTPUT_DIRECTORY "${NX_GAME_DIR}/game/web-wasm32")
+            SUFFIX ".so" LIBRARY_OUTPUT_DIRECTORY "${NX_GAME_DATA_DIR}/game/web-wasm32")
     endif()
 elseif(ANDROID)
     # NativeActivity app: lib<game>.so, entry android_main (android_native_app_glue).
@@ -1141,7 +1142,16 @@ if(EMSCRIPTEN)
         -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296
         -sSTACK_SIZE=8388608 -sDEFAULT_PTHREAD_STACK_SIZE=67108864
         -sPTHREAD_POOL_SIZE=8 -sPTHREAD_POOL_SIZE_STRICT=0 -sWASM_BIGINT=1 -sEXIT_RUNTIME=0)
-    add_custom_target(${NX_GAME}_web_bundle DEPENDS ${NX_GAME}_web)
+    add_custom_target(${NX_GAME}_web_bundle
+        DEPENDS ${NX_GAME}_web
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/web-dist"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/index.html" "${CMAKE_BINARY_DIR}/web-dist/index.html"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/launcher.js" "${CMAKE_BINARY_DIR}/web-dist/launcher.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/_headers" "${CMAKE_BINARY_DIR}/web-dist/_headers"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/README.md" "${CMAKE_BINARY_DIR}/web-dist/README.md"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/kwvk/dist/kwvk.js" "${CMAKE_BINARY_DIR}/web-dist/kwvk.js"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_SOURCE_DIR}/web/kwvk/dist/shader.wasm" "${CMAKE_BINARY_DIR}/web-dist/shader.wasm"
+        VERBATIM)
     if(TARGET ${NX_GAME}_game)
         add_dependencies(${NX_GAME}_web_bundle ${NX_GAME}_game)
     endif()
