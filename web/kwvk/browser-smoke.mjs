@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { readFile } from "node:fs/promises";
 
 const browser = await chromium.launch({
     headless: true,
@@ -26,10 +27,11 @@ try {
         throw new Error("Browser did not enable cross-origin isolation and SharedArrayBuffer: " + JSON.stringify(environment));
     }
 
-    const dynamicModuleStatus = await page.evaluate(async () => {
+    const sideModuleBase64 = (await readFile(process.env.PROJECTDODO_SIDE_MODULE_PATH || "/tmp/module-smoke.so")).toString("base64");
+    const dynamicModuleStatus = await page.evaluate(async sideModuleBase64 => {
         const { default: CreateModuleSmoke } = await import("./module-smoke.mjs");
         const module = await CreateModuleSmoke({ noInitialRun: true, print: () => {}, printErr: console.error });
-        const sideModule = new Uint8Array(await (await fetch("./module-smoke.so")).arrayBuffer());
+        const sideModule = Uint8Array.from(atob(sideModuleBase64), character => character.charCodeAt(0));
         module.FS.writeFile("/module-smoke.so", sideModule);
         module.callMain(["/module-smoke.so"]);
         for (let attempt = 0; attempt < 100; attempt++) {
@@ -38,7 +40,7 @@ try {
             await new Promise(resolve => setTimeout(resolve, 50));
         }
         return 0;
-    });
+    }, sideModuleBase64);
     if (dynamicModuleStatus !== 1) {
         throw new Error("Emscripten side-module loading failed; status=" + dynamicModuleStatus);
     }
