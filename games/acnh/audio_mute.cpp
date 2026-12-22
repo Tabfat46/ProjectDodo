@@ -92,7 +92,7 @@ void frame(CPU&) {
         listed = true;
         std::string names;
         for (SoundGroup* group : mgr->groups.items<SoundGroup>(1024))
-            names += std::string(names.empty() ? "" : ", ") + group->name.string_top;
+            names += std::string(names.empty() ? "" : ", ") + static_cast<const char*>(group->name.string_top);
         log("audio volume: %d sound groups: %s", mgr->groups.count, names.c_str());
     }
     for (SoundGroup* group : mgr->groups.items<SoundGroup>(1024)) {
