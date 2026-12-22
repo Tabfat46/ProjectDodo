@@ -6,7 +6,7 @@
 namespace {
 volatile int status = 0;
 
-void on_module_loaded(void* handle, void*) {
+void on_module_loaded(void*, void* handle) {
     if (!handle) {
         status = -1;
         return;
@@ -19,7 +19,8 @@ void on_module_loaded(void* handle, void*) {
     status = function() == 0xD0D0 ? 1 : -3;
 }
 
-void on_module_error(const char* message, void*) {
+void on_module_error(void*) {
+    const char* message = dlerror();
     std::printf("side-module load failed: %s\n", message ? message : "unknown error");
     status = -4;
 }

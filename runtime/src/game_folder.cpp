@@ -94,7 +94,8 @@ std::string game_load_message(const std::string& why) {
            "game/web-wasm32, then import the complete prepared folder.\n\n" + why;
 }
 
-void async_game_loaded(void* handle, void* user_data) {
+// Emscripten's em_dlopen_callback receives user_data first, then the loaded handle.
+void async_game_loaded(void* user_data, void* handle) {
     std::unique_ptr<PendingGameLoad> pending(static_cast<PendingGameLoad*>(user_data));
     std::string why = finish_game_load(pending->lib, handle);
     if (!why.empty()) {
