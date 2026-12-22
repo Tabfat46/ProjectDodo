@@ -54,7 +54,9 @@ LongJmpFn g_game_longjmp = nullptr;
 
 std::string library_path(const std::string& folder) {
     std::string id = nx::game::kInfo.id;
-#if defined(_WIN32)
+#if defined(NX_WEB)
+    return folder + "/game/web-wasm32/lib" + id + "_game.so";
+#elif defined(_WIN32)
     return folder + "/game/windows-x64/" + id + "_game.dll";
 #elif defined(__APPLE__)
     return folder + "/game/macos-arm64/lib" + id + "_game.dylib";
