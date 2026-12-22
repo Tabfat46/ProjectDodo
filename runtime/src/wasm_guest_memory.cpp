@@ -122,6 +122,7 @@ bool GuestMemory::commit(uint64_t address, size_t length) {
             }
         }
         owned_blocks_.reserve(owned_blocks_.size() + pending.size());
+        reverse_blocks_.reserve(reverse_blocks_.size() + pending.size());
         owned_leaves_.reserve(owned_leaves_.size() + pending_leaves.size());
 
         for (auto& entry : pending_leaves) {
@@ -131,6 +132,9 @@ bool GuestMemory::commit(uint64_t address, size_t length) {
         }
         for (auto& block : pending) {
             std::byte* base = block.bytes.get();
+            reverse_blocks_.push_back({reinterpret_cast<uintptr_t>(base),
+                                       base_ + block.first_page * kPageSize,
+                                       static_cast<size_t>(block.page_count * kPageSize)});
             owned_blocks_.push_back(std::move(block.bytes));
             for (uint64_t page = 0; page < block.page_count; ++page) {
                 const uint64_t index = block.first_page + page;
@@ -227,6 +231,17 @@ void* GuestMemory::pointer(uint64_t address, size_t length) {
             page != first_page + static_cast<size_t>((index - first) * kPageSize)) return nullptr;
     }
     return first_page + size_t(offset % kPageSize);
+}
+
+uint64_t GuestMemory::address(const void* pointer) const {
+    if (!pointer) return 0;
+    const uintptr_t host = reinterpret_cast<uintptr_t>(pointer);
+    std::lock_guard lock(allocation_mutex_);
+    for (const HostBlock& block : reverse_blocks_) {
+        if (host >= block.host && host - block.host < block.size)
+            return block.guest + uint64_t(host - block.host);
+    }
+    return 0;
 }
 
 void* GuestMemory::write_pointer(uint64_t address, size_t length) {
@@ -406,6 +421,9 @@ bool write_guest_memory(uint64_t address, const void* source, size_t size) {
 void* guest_memory_pointer(uint64_t address, size_t size) {
     return g_guest_memory ? g_guest_memory->pointer(address, size) : nullptr;
 }
+uint64_t guest_memory_address(const void* pointer) {
+    return g_guest_memory ? g_guest_memory->address(pointer) : 0;
+}
 
 void* guest_memory_write_pointer(uint64_t address, size_t size) {
     return g_guest_memory ? g_guest_memory->write_pointer(address, size) : nullptr;
@@ -420,6 +438,12 @@ void clear_guest_memory_dirty(uint64_t address, size_t size) {
 }
 
 }  // namespace nx::wasm
+
+namespace nx {
+uint64_t wasm_guest_address(const void* pointer) {
+    return wasm::guest_memory_address(pointer);
+}
+}  // namespace nx
 
 
 namespace nx {
