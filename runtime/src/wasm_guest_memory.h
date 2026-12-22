@@ -27,6 +27,7 @@ public:
     bool write(uint64_t address, const void* source, size_t size);
     bool zero(uint64_t address, size_t size);
     void* pointer(uint64_t address, size_t size);
+    uint64_t address(const void* pointer) const;
     void* write_pointer(uint64_t address, size_t size);
     bool range_dirty(uint64_t address, size_t size) const;
     void clear_dirty(uint64_t address, size_t size);
@@ -58,6 +59,8 @@ private:
     mutable std::mutex allocation_mutex_;
     std::vector<std::unique_ptr<Leaf>> owned_leaves_;
     std::vector<std::unique_ptr<std::byte[]>> owned_blocks_;
+    struct HostBlock { uintptr_t host; uint64_t guest; size_t size; };
+    std::vector<HostBlock> reverse_blocks_;
     uint64_t allocated_pages_ = 0;  // includes retired pages retained for readers racing decommit
     std::atomic<uint64_t> resident_pages_{0};
 };
@@ -70,6 +73,7 @@ bool zero_guest_memory(uint64_t address, size_t size);
 bool read_guest_memory(uint64_t address, void* destination, size_t size);
 bool write_guest_memory(uint64_t address, const void* source, size_t size);
 void* guest_memory_pointer(uint64_t address, size_t size);
+uint64_t guest_memory_address(const void* pointer);
 void* guest_memory_write_pointer(uint64_t address, size_t size);
 bool guest_memory_range_dirty(uint64_t address, size_t size);
 void clear_guest_memory_dirty(uint64_t address, size_t size);
