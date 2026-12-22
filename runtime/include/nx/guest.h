@@ -79,6 +79,11 @@ struct GuestPtr {
 };
 static_assert(sizeof(GuestPtr<void>) == sizeof(uint64_t));
 
+template <typename T>
+inline uint64_t guest_address(const GuestPtr<T>& pointer) { return pointer.address; }
+template <typename T>
+inline uint64_t guest_address(T* pointer) { return reinterpret_cast<uintptr_t>(pointer); }
+
 #if defined(__EMSCRIPTEN__)
 template <typename T>
 using GuestPointer = GuestPtr<T>;
