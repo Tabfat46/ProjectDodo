@@ -216,7 +216,7 @@ void set_thread_name(const char* name) {
 
 int64_t current_thread_id() {
 #if defined(NX_WEB)
-    return int64_t(emscripten_thread_id());
+    return static_cast<int64_t>(std::hash<pthread_t>{}(pthread_self()));
 #else
     return int64_t(syscall(SYS_gettid));
 #endif
