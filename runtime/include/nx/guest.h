@@ -15,6 +15,7 @@ namespace nx {
 
 #if defined(__EMSCRIPTEN__)
 void* wasm_guest_pointer(uint64_t address, size_t size);
+uint64_t wasm_guest_address(const void* pointer);
 #endif
 
 // The object at a guest address (a register, a field read with ld).
@@ -22,9 +23,15 @@ void* wasm_guest_pointer(uint64_t address, size_t size);
 template <typename T>
 T* as(uint64_t address) {
 #if defined(__EMSCRIPTEN__)
-    auto* pointer = static_cast<T*>(wasm_guest_pointer(address, sizeof(T)));
-    if (!pointer) __builtin_trap();
-    return pointer;
+    if constexpr (std::is_void_v<std::remove_cv_t<T>>) {
+        void* pointer = wasm_guest_pointer(address, 1);
+        if (!pointer) __builtin_trap();
+        return static_cast<T*>(pointer);
+    } else {
+        auto* pointer = static_cast<T*>(wasm_guest_pointer(address, sizeof(T)));
+        if (!pointer) __builtin_trap();
+        return pointer;
+    }
 #else
     return reinterpret_cast<T*>(address);
 #endif
@@ -48,14 +55,20 @@ struct GuestPtr {
     uint64_t address = 0;
     constexpr GuestPtr() = default;
     constexpr GuestPtr(uint64_t guest_address) : address(guest_address) {}
-#if !defined(__EMSCRIPTEN__)
+    constexpr GuestPtr(std::nullptr_t) : address(0) {}
+#if defined(__EMSCRIPTEN__)
+    GuestPtr(T* host_pointer) : address(wasm_guest_address(host_pointer)) {}
+    GuestPtr& operator=(T* host_pointer) { address = wasm_guest_address(host_pointer); return *this; }
+#else
     // Native guest pages are mapped at their guest virtual addresses, so a host pointer is also a guest address.
     template <typename U>
     GuestPtr(U* host_pointer) : address(reinterpret_cast<uintptr_t>(host_pointer)) {}
+    GuestPtr& operator=(T* host_pointer) { address = reinterpret_cast<uintptr_t>(host_pointer); return *this; }
 #endif
+    GuestPtr& operator=(std::nullptr_t) { address = 0; return *this; }
     T* get() const {
         if (!address) return nullptr;
-        if constexpr (std::is_void_v<T>) {
+        if constexpr (std::is_void_v<std::remove_cv_t<T>>) {
 #if defined(__EMSCRIPTEN__)
             return static_cast<T*>(wasm_guest_pointer(address, 1));
 #else
@@ -66,6 +79,9 @@ struct GuestPtr {
         }
     }
     operator T*() const { return get(); }
+    template <typename U>
+        requires(std::is_void_v<std::remove_cv_t<T>> && std::is_convertible_v<T*, U*>)
+    explicit operator U*() const { return static_cast<U*>(get()); }
     T* operator->() const { return get(); }
     explicit operator uint64_t() const { return address; }
     explicit operator bool() const { return address != 0; }
