@@ -706,6 +706,8 @@ if(EMSCRIPTEN)
         runtime/src/vk_webgpu_transport.cpp
         runtime/src/vk_webgpu_protocol.cpp
         runtime/src/vk_webgpu_driver.cpp
+        runtime/src/cpu_profile_web.cpp
+        runtime/src/memguard_web.cpp
     )
 endif()
 file(GLOB NX_GAME_SOURCES CONFIGURE_DEPENDS "${NX_GAME_DIR}/*.cpp")
@@ -963,6 +965,10 @@ else()
     message(STATUS "Dear ImGui not found in ${NX_IMGUI_DIR}: no settings screen")
     target_sources(${NX_GAME} PRIVATE runtime/src/ui/ui_stub.cpp)
 endif()
+if(EMSCRIPTEN AND NOT EXISTS "${NX_IMGUI_DIR}/imgui.cpp")
+    # The settings UI is stubbed on the web, but runtime online strings still use the translation helpers.
+    target_sources(${NX_GAME} PRIVATE runtime/src/ui/i18n.cpp)
+endif()
 target_sources(${NX_GAME} PRIVATE runtime/src/saves.cpp)
 
 # Luau mods (modkit/README.md): runtime/src/mods.cpp is modkit's host here.
@@ -982,9 +988,7 @@ if(NX_GAME STREQUAL "acnh")
         "acnh/types-3.0.3=${CMAKE_SOURCE_DIR}/modkit/games/acnh/types-3.0.3.luau")
 endif()
 
-if(NOT EMSCRIPTEN)
-    target_link_libraries(${NX_GAME} PRIVATE nx_save_storage)
-endif()
+target_link_libraries(${NX_GAME} PRIVATE nx_save_storage)
 
 if(EMSCRIPTEN)
     add_custom_target(${NX_GAME}_web_compile DEPENDS ${NX_GAME} ${NX_GAME_LIBS})

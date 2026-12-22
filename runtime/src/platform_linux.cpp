@@ -209,9 +209,13 @@ void yield() {
 }
 
 void set_thread_name(const char* name) {
+#if defined(NX_WEB)
+    emscripten_set_thread_name(pthread_self(), name);
+#else
     char n[16];  // the kernel keeps 15 characters
     std::snprintf(n, sizeof n, "%s", name);
     pthread_setname_np(pthread_self(), n);
+#endif
 }
 
 int64_t current_thread_id() {

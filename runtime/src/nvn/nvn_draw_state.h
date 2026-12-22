@@ -61,7 +61,7 @@ extern PerThread<State> g_state;
 extern PerThread<uint64_t> g_state_gen;  // per replaying thread (docs/PARALLEL_REPLAY.md)
 extern PerThread<Stats> g_stats;
 
-const uint8_t* guest_bytes(uint64_t gpu);
+const uint8_t* guest_bytes(uint64_t gpu, uint64_t size = 1);
 uint32_t handle_texture(uint64_t handle, uint32_t* sampler);
 // The texture and sampler a handle names in the bound pools.
 void texture_for(uint64_t handle, uint64_t& texture, SamplerInfo& sampler, ViewInfo* view = nullptr);

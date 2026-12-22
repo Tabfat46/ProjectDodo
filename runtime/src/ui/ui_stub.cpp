@@ -26,6 +26,7 @@ bool ui_text_field() { return false; }
 bool ui_wants_mouse() { return false; }
 void ui_text_input(const char*) {}
 void ui_text_key(TextKey) {}
+std::string ui_key_label(const std::string& name) { return name; }
 void amiibo_importer_poll() {}
 
 }  // namespace nx::ui

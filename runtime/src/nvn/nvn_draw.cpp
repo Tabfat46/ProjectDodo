@@ -29,7 +29,7 @@ PerThread<State> g_state;
 PerThread<Stats> g_stats;
 PerThread<uint64_t> g_state_gen;
 
-const uint8_t* guest_bytes(uint64_t gpu, uint64_t size = 1) {
+const uint8_t* guest_bytes(uint64_t gpu, uint64_t size) {
     uint64_t off = 0;
     MemoryPool* p = pool_at_gpu(gpu, &off);
     uint64_t host = p ? pool_host(*p, off, size) : 0;
