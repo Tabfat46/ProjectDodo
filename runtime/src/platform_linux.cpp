@@ -7,15 +7,20 @@
 //
 // Data: NX_DATA_ROOT or games/<game>'s pc_data_root ("private/<game>"): analysis/{main,sdk}.bin, extract/romfs, user/.
 // Settings: NX_<KEY> environment variables, as on Windows and macOS.
-#include <dlfcn.h>
 #include <pthread.h>
+#include <time.h>
+#include <unistd.h>
+#if defined(NX_WEB)
+#include <emscripten.h>
+#include <emscripten/threading.h>
+#else
+#include <dlfcn.h>
 #include <sched.h>
 #include <signal.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
-#include <time.h>
 #include <ucontext.h>
-#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -37,7 +42,9 @@
 #include <vector>
 
 #include <SDL3/SDL.h>
+#if !defined(NX_WEB)
 #include <SDL3/SDL_vulkan.h>
+#endif
 
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
@@ -56,6 +63,9 @@
 #include "pad_keys.h"
 #include "hd_haptics.h"
 #include "platform.h"
+#if defined(NX_WEB)
+#include "vk_webgpu_driver.h"
+#endif
 #include "sdl_audio_frame.h"
 #include "sdl_audio_queue.h"
 
@@ -113,6 +123,12 @@ void update_refresh_hz();  // below, with display_refresh_hz
 
 // ---- memory ---------------------------------------------------------------------------------------------------
 
+#if defined(NX_WEB)
+// wasm32 guest memory is sparse and translated by wasm_guest_memory.cpp; fixed native mappings are not available.
+bool reserve(uint64_t, uint64_t) { return false; }
+bool commit(uint64_t, uint64_t) { return false; }
+void decommit(uint64_t, uint64_t) {}
+#else
 bool reserve(uint64_t addr, uint64_t size) {
     void* p = mmap(reinterpret_cast<void*>(addr), size, PROT_NONE,
                    MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
@@ -144,6 +160,8 @@ void decommit(uint64_t addr, uint64_t size) {
     madvise(reinterpret_cast<void*>(lo), hi - lo, MADV_DONTNEED);
     mprotect(reinterpret_cast<void*>(lo), hi - lo, PROT_NONE);
 }
+
+#endif
 
 // ---- threads and time -----------------------------------------------------------------------------------------
 
@@ -182,7 +200,13 @@ void sleep_ns(int64_t ns) {
     }
 }
 
-void yield() { sched_yield(); }
+void yield() {
+#if defined(NX_WEB)
+    emscripten_thread_sleep(0);
+#else
+    sched_yield();
+#endif
+}
 
 void set_thread_name(const char* name) {
     char n[16];  // the kernel keeps 15 characters
@@ -190,7 +214,13 @@ void set_thread_name(const char* name) {
     pthread_setname_np(pthread_self(), n);
 }
 
-int64_t current_thread_id() { return int64_t(syscall(SYS_gettid)); }
+int64_t current_thread_id() {
+#if defined(NX_WEB)
+    return int64_t(emscripten_thread_id());
+#else
+    return int64_t(syscall(SYS_gettid));
+#endif
+}
 
 bool profile(const int64_t*, const uint64_t* const*, size_t, int, const std::string&) { return false; }  // use perf
 
@@ -256,9 +286,12 @@ void* create_window() {
         int w = 1280, h = 720;
         std::string r = setting("resolution");
         if (!r.empty()) std::sscanf(r.c_str(), "%dx%d", &w, &h);
+        Uint32 flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#if !defined(NX_WEB)
+        flags |= SDL_WINDOW_VULKAN;
+#endif
         g_window = SDL_CreateWindow(nx_game_window_title(nx::game::kInfo.title).c_str(), w, h,
-                                    SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_VULKAN |
-                                        (headless() ? SDL_WINDOW_HIDDEN : 0));
+                                    flags | (headless() ? SDL_WINDOW_HIDDEN : 0));
         if (!g_window) {
             log_line(SDL_GetError());
             return;
@@ -811,6 +844,18 @@ void audio_pause(bool paused) {
 
 // ---- Vulkan (the system loader, through SDL) ------------------------------------------------------------------
 
+#if defined(NX_WEB)
+// The browser renderer implements the Vulkan subset over WebGPU. A synthetic surface handle is enough: presentation
+// is routed to the WebGPU canvas by vk_webgpu_driver, not through an OS window-system surface.
+void* vulkan_get_instance_proc_addr() {
+    return reinterpret_cast<void*>(&nx::vk_webgpu::vkGetInstanceProcAddr);
+}
+const char* vulkan_surface_extension() { return VK_KHR_SURFACE_EXTENSION_NAME; }
+int vulkan_create_surface(void*, void*, uint64_t* surface, void*) {
+    *surface = 1;
+    return VK_SUCCESS;
+}
+#else
 void* vulkan_get_instance_proc_addr() {
     static void* gipa = [] {
         if (!SDL_Vulkan_LoadLibrary(nullptr)) {
@@ -848,6 +893,8 @@ int vulkan_create_surface(void* instance, void* native_window, uint64_t* surface
     *surface = reinterpret_cast<uint64_t>(s);
     return ok ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
 }
+
+#endif
 
 }  // namespace nx::plat
 
