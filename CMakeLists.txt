@@ -714,7 +714,7 @@ if(EMSCRIPTEN)
     endif()
     add_library(${NX_GAME} OBJECT ${NX_RUNTIME_SOURCES} runtime/src/platform_linux.cpp runtime/src/app_icon.cpp)
     target_include_directories(${NX_GAME} PRIVATE runtime/include runtime/src "${NX_GAME_DIR}" "${NX_VULKAN_INCLUDE}")
-    target_compile_options(${NX_GAME} PRIVATE -O2 -fvisibility=hidden -ffp-contract=off -pthread -msimd128 -sUSE_SDL=3)
+    target_compile_options(${NX_GAME} PRIVATE -O2 -fvisibility=hidden -ffp-contract=off -fexceptions -pthread -msimd128 -sUSE_SDL=3)
     target_compile_definitions(${NX_GAME} PRIVATE NX_WEB NX_GAME_DYNAMIC NX_GAME_ABI="web" NX_NO_VPX NX_NO_VORBIS)
 elseif(ANDROID)
     # NativeActivity app: lib<game>.so, entry android_main (android_native_app_glue).
@@ -1100,4 +1100,21 @@ if(VPX_FOUND)
 else()
     message(STATUS "libvpx not found: movies will show black frames")
     target_compile_definitions(${NX_GAME} PRIVATE NX_NO_VPX)
+endif()
+
+if(EMSCRIPTEN)
+    # The runtime's WebGPU-backed Vulkan driver is now the browser presentation path. Build a real main module;
+    # user-prepared game code is loaded later as an Emscripten side module from the selected game folder.
+    add_executable(${NX_GAME}_web)
+    target_link_libraries(${NX_GAME}_web PRIVATE ${NX_GAME})
+    set_target_properties(${NX_GAME}_web PROPERTIES OUTPUT_NAME "${NX_GAME}-web" SUFFIX ".mjs")
+    target_link_options(${NX_GAME}_web PRIVATE
+        -pthread -fexceptions -sUSE_SDL=3 -sMAIN_MODULE=2 -sALLOW_TABLE_GROWTH=1
+        -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=CreateProjectDodo
+        -sEXPORTED_RUNTIME_METHODS=FS,callMain -sENVIRONMENT=web,worker
+        -sFORCE_FILESYSTEM=1 -lidbfs.js -sINCLUDE_FULL_LIBRARY=1
+        -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296
+        -sSTACK_SIZE=8388608 -sDEFAULT_PTHREAD_STACK_SIZE=67108864
+        -sPTHREAD_POOL_SIZE=8 -sPTHREAD_POOL_SIZE_STRICT=0 -sWASM_BIGINT=1 -sEXIT_RUNTIME=0)
+    add_custom_target(${NX_GAME}_web_bundle DEPENDS ${NX_GAME}_web)
 endif()
