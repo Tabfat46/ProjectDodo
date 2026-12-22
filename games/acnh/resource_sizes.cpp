@@ -54,7 +54,7 @@ void lookup(CPU& c, uint64_t address, Fn original, int) {
     call_past_detour(c, address, original);
 
     const bool found = c.x[0] & 1;
-    const std::string name = as<sead::SafeString>(string)->string_top;
+    const std::string name = static_cast<const char*>(as<sead::SafeString>(string)->string_top);
     // What the game gives a file without an entry is enough for all but models
     if (!found && name.compare(0, 6, "Model/") != 0) return;
 
