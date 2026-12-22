@@ -935,6 +935,12 @@ void game_thread() {
     }
 }
 
+void start_game_thread(void*) {
+    if (std::getenv("NX_BUILD_PIPELINES")) nx::plat::exit_process(nx::pipeline_builder_main());
+    game_thread();
+    nx::plat::exit_process(0);
+}
+
 void poll_events() {
     using namespace nx::plat;
     SDL_Event e;
@@ -1035,21 +1041,18 @@ int main(int argc, char** argv) {
     nx::plat::start_memory_guard();  // before anything can grow: a leak must never freeze the machine
 #endif
 
-#ifdef NX_GAME_DYNAMIC
+#if defined(NX_GAME_DYNAMIC) && !defined(NX_WEB)
     if (!nx::plat::load_game_or_explain()) return 1;  // game_folder.cpp
 #endif
 
-    // The game on its own thread, with a big stack (recompiled calls nest deeply); the main thread keeps the event
-    // loop.
-    nx::plat::start_thread([](void*) {
-        if (std::getenv("NX_BUILD_PIPELINES")) nx::plat::exit_process(nx::pipeline_builder_main());
-        game_thread();
-        nx::plat::exit_process(0);
-    }, nullptr, 64ull << 20);
-
 #if defined(NX_WEB)
+    // Large game side modules compile asynchronously in Chromium; start the guest only after dlopen completes.
+    nx::plat::load_game_async(nx::plat::data_root(), [] {
+        nx::plat::start_thread(start_game_thread, nullptr, 64ull << 20);
+    });
     emscripten_set_main_loop(poll_events, 0, 1);
 #else
+    nx::plat::start_thread(start_game_thread, nullptr, 64ull << 20);
     for (;;) {
         poll_events();
         SDL_Delay(2);
