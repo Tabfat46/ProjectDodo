@@ -8,6 +8,9 @@
 #include <cstring>
 #include <filesystem>
 #include <string>
+#if defined(NX_WEB)
+#include <emscripten.h>
+#endif
 
 #if !defined(NX_WEB)
 #include <SDL3/SDL.h>
@@ -64,10 +67,60 @@ std::string library_path(const std::string& folder) {
     return folder + "/game/linux-x64/lib" + id + "_game.so";
 #endif
 }
+
+#if defined(NX_WEB)
+std::string finish_game_load(const std::string& lib, void* handle) {
+    g_game_lib = handle;
+    auto abi = reinterpret_cast<const char* (*)()>(sym("nx_game_abi"));
+    auto jmp = reinterpret_cast<LongJmpFn>(sym("nx_game_longjmp"));
+    if (!abi || !jmp || !sym("nx_module_main") || !sym("nx_module_sdk")) return "not a game library: " + lib;
+    if (std::strcmp(abi(), NX_GAME_ABI) != 0)
+        return "abi " + std::string(abi()) + " (this version's: " + NX_GAME_ABI + ")";
+    g_game_longjmp = jmp;
+    return "";
+}
+
+struct PendingGameLoad {
+    std::string lib;
+    void (*on_ready)();
+};
+
+std::string game_load_message(const std::string& why) {
+    if (why.rfind("abi", 0) == 0)
+        return "This game folder was prepared for another version of " NX_PRODUCT_NAME ". Rebuild its WebAssembly "
+               "game module for this version.\n\n" + why;
+    return "This is not a browser-ready game folder. Prepare the game with the WebAssembly game module in "
+           "game/web-wasm32, then import the complete prepared folder.\n\n" + why;
+}
+
+void async_game_loaded(void* handle, void* user_data) {
+    std::unique_ptr<PendingGameLoad> pending(static_cast<PendingGameLoad*>(user_data));
+    std::string why = finish_game_load(pending->lib, handle);
+    if (!why.empty()) {
+        const std::string message = game_load_message(why);
+        show_fatal(message.c_str());
+        return;
+    }
+    if (pending->on_ready) pending->on_ready();
+}
+
+void async_game_failed(void* user_data) {
+    std::unique_ptr<PendingGameLoad> pending(static_cast<PendingGameLoad*>(user_data));
+    const char* error = dlerror();
+    const std::string message = game_load_message(error ? error : "emscripten_dlopen failed");
+    show_fatal(message.c_str());
+}
+#endif
 }  // namespace
 
 std::string load_game(const std::string& folder) {
     std::string lib = library_path(folder);
+#if defined(NX_WEB)
+    if (access(lib.c_str(), R_OK) != 0) return "missing " + lib;
+    g_game_lib = dlopen(lib.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (!g_game_lib) return std::string("dlopen: ") + dlerror();
+    return finish_game_load(lib, g_game_lib);
+#else
     // x86-64: the level the library was built at (library_level.h), checked before it is loaded: one built for a newer
     // CPU than this (a folder prepared on another computer) would stop at its first such instruction
     const std::filesystem::path path(reinterpret_cast<const char8_t*>(lib.c_str()));
@@ -120,6 +173,22 @@ std::string load_game(const std::string& folder) {
     g_game_longjmp = jmp;
     return "";
 }
+
+#endif
+}
+
+#if defined(NX_WEB)
+void load_game_async(const std::string& folder, void (*on_ready)()) {
+    const std::string lib = library_path(folder);
+    if (access(lib.c_str(), R_OK) != 0) {
+        const std::string message = game_load_message("missing " + lib);
+        show_fatal(message.c_str());
+        return;
+    }
+    auto* pending = new PendingGameLoad{lib, on_ready};
+    emscripten_dlopen(lib.c_str(), RTLD_NOW | RTLD_LOCAL, pending, async_game_loaded, async_game_failed);
+}
+#endif
 
 void game_set_variant(bool on, uint64_t lo, uint64_t hi) {
 #ifdef _WIN32
