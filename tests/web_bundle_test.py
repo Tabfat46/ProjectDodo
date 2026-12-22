@@ -30,4 +30,8 @@ if "Cross-Origin-Embedder-Policy: require-corp" not in headers:
     raise SystemExit("missing COEP header")
 if "game/web-wasm32/libacnh_game.so" not in launcher:
     raise SystemExit("launcher does not validate the browser side module")
-print("browser bundle contents and launcher wiring verified")
+if "mountProjectDodoIDBFS" not in launcher:
+    raise SystemExit("launcher does not mount persistent save storage")
+if "mountProjectDodoIDBFS" not in (root / "acnh-web.mjs").read_text():
+    raise SystemExit("IDBFS helper was not embedded in the Emscripten module")
+print("browser bundle contents, launcher wiring, and IDBFS integration verified")
