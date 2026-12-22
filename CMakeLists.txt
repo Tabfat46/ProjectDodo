@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.25)
 project(SwitchGamesRecomp C CXX)
+
+if(EMSCRIPTEN)
+    # MAIN_MODULE uses dynamic linking: every object (including static dependencies) must be PIC. All linked
+    # libraries must also be compiled for shared-memory Wasm, not only the runtime object target.
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    add_compile_options(-pthread)
+    add_link_options(-pthread)
+endif()
 if(WIN32)
     # Compiler arguments through response files: Bitdefender holds each compiler process for a second, one at a time,
     # when its command line has vcpkg's installed/<triplet>/include (the runtime's files: 40 s of a clean build).
