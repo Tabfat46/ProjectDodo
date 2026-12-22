@@ -902,6 +902,7 @@ int vulkan_create_surface(void* instance, void* native_window, uint64_t* surface
 
 namespace {
 
+#if !defined(NX_WEB)
 void crash_handler(int sig, siginfo_t* info, void* uc) {
     if ((sig == SIGSEGV || sig == SIGBUS) && nx::plat::write_watch_fault(info->si_addr)) return;  // write_watch.cpp
     const auto& m = static_cast<ucontext_t*>(uc)->uc_mcontext;
@@ -922,6 +923,7 @@ void crash_handler(int sig, siginfo_t* info, void* uc) {
     signal(sig, SIG_DFL);
     raise(sig);
 }
+#endif
 
 void game_thread() {
     try {
@@ -931,6 +933,64 @@ void game_thread() {
     } catch (const std::exception& e) {
         nx::fatal("host exception: %s", e.what());
     }
+}
+
+void poll_events() {
+    using namespace nx::plat;
+    SDL_Event e;
+    while (SDL_PollEvent(&e)) {
+        nx::ui::ui_event(e);
+        if (e.type == SDL_EVENT_KEY_DOWN) nx::plat::key_pressed(int(e.key.scancode), SDL_TextInputActive(g_window));
+        if (e.type == SDL_EVENT_TEXT_INPUT) nx::plat::key_typed(e.text.text);
+        switch (e.type) {
+        case SDL_EVENT_QUIT:
+            nx::log("platform: quit requested (window closed)");
+            nx::olsc_backup_on_exit();
+            nx::game_clock_save();
+            exit_process(0);
+        case SDL_EVENT_WINDOW_MINIMIZED:
+        case SDL_EVENT_WINDOW_HIDDEN:
+            g_minimized = true;
+            break;
+        case SDL_EVENT_WINDOW_RESTORED:
+        case SDL_EVENT_WINDOW_SHOWN:
+            g_minimized = false;
+            g_shown_count++;
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            g_shown_count++;
+            break;
+        case SDL_EVENT_WINDOW_OCCLUDED:
+            g_occluded = true;
+            break;
+        case SDL_EVENT_WINDOW_EXPOSED:
+            if (std::exchange(g_occluded, false)) g_shown_count++;
+            break;
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+            g_pixel_w = uint32_t(e.window.data1), g_pixel_h = uint32_t(e.window.data2);
+            break;
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+        case SDL_EVENT_WINDOW_MOVED:
+        case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
+        case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+            update_refresh_hz();
+            break;
+        case SDL_EVENT_KEY_DOWN:
+            if ((e.key.scancode == SDL_SCANCODE_F11 ||
+                 (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))) && g_window)
+                SDL_SetWindowFullscreen(g_window, !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN));
+            break;
+        default:
+            break;
+        }
+    }
+    std::deque<std::function<void()>> work;
+    {
+        std::lock_guard lk(g_main_lock);
+        work.swap(g_main_work);
+    }
+    for (auto& fn : work) fn();
+    sample_input();
 }
 
 }  // namespace
@@ -944,6 +1004,7 @@ int main(int argc, char** argv) {
     // The launcher's shader cache builder (nvn_pipeline_builder.cpp): the game's device on a hidden window, no game.
     if (std::getenv("NX_BUILD_PIPELINES")) setenv("NX_HEADLESS", "1", 1);
 
+#if !defined(NX_WEB)
     // The crash handler runs on its own stack: a guest stack overflow would leave it none.
     static std::vector<uint8_t> alt(1 << 20);
     stack_t ss{};
@@ -958,10 +1019,9 @@ int main(int argc, char** argv) {
     sigaction(SIGILL, &sa, nullptr);
     sigaction(SIGFPE, &sa, nullptr);
 
-    // On Wayland SDL draws window decorations through libdecor, whose GTK plugin aborts the process on some GNOME
-    // setups (a gsettings schema without the "antialiasing" key: GLib-GIO-ERROR in gtk_init_check). XWayland
-    // decorates the window itself, so prefer X11 when it is there; SDL_VIDEO_DRIVER still decides when set.
+    // Prefer X11 when it is available: SDL_VIDEO_DRIVER still decides when set.
     if (!std::getenv("SDL_VIDEO_DRIVER") && std::getenv("DISPLAY")) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+#endif
     // One app id with the launcher: Wayland and the taskbars find the icon in io.github.acnhrecomp.desktop.
     SDL_SetAppMetadata(NX_PRODUCT_NAME, NX_VERSION_STRING, "io.github.acnhrecomp");
     // Controllers while another window is in front: only when the player asks (F1 > Controls; off by default).
@@ -971,7 +1031,9 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+#if !defined(NX_WEB)
     nx::plat::start_memory_guard();  // before anything can grow: a leak must never freeze the machine
+#endif
 
 #ifdef NX_GAME_DYNAMIC
     if (!nx::plat::load_game_or_explain()) return 1;  // game_folder.cpp
@@ -985,62 +1047,12 @@ int main(int argc, char** argv) {
         nx::plat::exit_process(0);
     }, nullptr, 64ull << 20);
 
-    using namespace nx::plat;
+#if defined(NX_WEB)
+    emscripten_set_main_loop(poll_events, 0, 1);
+#else
     for (;;) {
-        SDL_Event e;
-        while (SDL_PollEvent(&e)) {
-            nx::ui::ui_event(e);
-            if (e.type == SDL_EVENT_KEY_DOWN) nx::plat::key_pressed(int(e.key.scancode), SDL_TextInputActive(g_window));
-            if (e.type == SDL_EVENT_TEXT_INPUT) nx::plat::key_typed(e.text.text);
-            switch (e.type) {
-            case SDL_EVENT_QUIT:
-                nx::log("platform: quit requested (window closed)");
-                nx::olsc_backup_on_exit();
-                nx::game_clock_save();
-                exit_process(0);
-            case SDL_EVENT_WINDOW_MINIMIZED:
-            case SDL_EVENT_WINDOW_HIDDEN:
-                g_minimized = true;
-                break;
-            case SDL_EVENT_WINDOW_RESTORED:
-            case SDL_EVENT_WINDOW_SHOWN:
-                g_minimized = false;
-                g_shown_count++;
-                break;
-            case SDL_EVENT_WINDOW_FOCUS_GAINED:
-                g_shown_count++;
-                break;
-            case SDL_EVENT_WINDOW_OCCLUDED:
-                g_occluded = true;
-                break;
-            case SDL_EVENT_WINDOW_EXPOSED:  // also each time it has to be drawn again
-                if (std::exchange(g_occluded, false)) g_shown_count++;
-                break;
-            case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-                g_pixel_w = uint32_t(e.window.data1), g_pixel_h = uint32_t(e.window.data2);
-                break;
-            case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
-            case SDL_EVENT_WINDOW_MOVED:
-            case SDL_EVENT_WINDOW_ENTER_FULLSCREEN:
-            case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
-                update_refresh_hz();
-                break;
-            case SDL_EVENT_KEY_DOWN:
-                if ((e.key.scancode == SDL_SCANCODE_F11 ||
-                     (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))) && g_window)
-                    SDL_SetWindowFullscreen(g_window, !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN));
-                break;
-            default:
-                break;
-            }
-        }
-        std::deque<std::function<void()>> work;
-        {
-            std::lock_guard lk(g_main_lock);
-            work.swap(g_main_work);
-        }
-        for (auto& fn : work) fn();
-        sample_input();
+        poll_events();
         SDL_Delay(2);
     }
+#endif
 }
