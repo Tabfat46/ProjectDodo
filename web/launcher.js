@@ -73,10 +73,11 @@ async function importPreparedFolder(runtime, selectedFiles) {
     const userRoot = DATA_ROOT + "/user";
     FS.mkdirTree(userRoot);
     let persistentSaves = false;
-    if (FS.filesystems?.IDBFS) {
+    if (typeof runtime.mountProjectDodoIDBFS === "function") {
         try {
-            FS.mount(FS.filesystems.IDBFS, {}, userRoot);
-            await syncFilesystem(FS, true);
+            await new Promise((resolve, reject) => {
+                runtime.mountProjectDodoIDBFS(userRoot, true, error => error ? reject(error) : resolve());
+            });
             persistentSaves = true;
             log("Save storage: IndexedDB is mounted.");
         } catch (error) {

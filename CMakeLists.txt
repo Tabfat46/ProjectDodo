@@ -1137,7 +1137,7 @@ if(EMSCRIPTEN)
     target_link_options(${NX_GAME}_web PRIVATE
         -pthread -fexceptions -sUSE_SDL=3 -sMAIN_MODULE=1 -sALLOW_TABLE_GROWTH=1
         -sMODULARIZE=1 -sEXPORT_ES6=1 -sEXPORT_NAME=CreateProjectDodo
-        -sEXPORTED_RUNTIME_METHODS=FS,callMain -sEXPORTED_FUNCTIONS=_main,_malloc,_free -sENVIRONMENT=web,worker
+        -sEXPORTED_RUNTIME_METHODS=FS,callMain --pre-js "${CMAKE_SOURCE_DIR}/web/idbfs-pre.js" -sEXPORTED_FUNCTIONS=_main,_malloc,_free -sENVIRONMENT=web,worker
         -sFORCE_FILESYSTEM=1 -lidbfs.js -sINCLUDE_FULL_LIBRARY=1
         -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296
         -sSTACK_SIZE=8388608 -sDEFAULT_PTHREAD_STACK_SIZE=67108864
