@@ -24,6 +24,7 @@ bool touch_held(int32_t& x, int32_t& y);  // hle_hid.cpp
 
 using acnh::CanvasCursor;
 using acnh::DesignEdit;
+using acnh::DesignTool;
 using acnh::GuiTouchManager;
 using acnh::MyDesignEditCanvasCtrl;
 using acnh::TouchNode;
@@ -35,6 +36,7 @@ using Lp::UI::FocusNavigator;
 using Lp::UI::FocusNode;
 using Lp::UI::KeyHandler;
 using Lp::UI::PaneGroup;
+using Lp::UI::PaneAccessor;
 using nn::ui2d::Pane;
 
 namespace {
@@ -149,7 +151,7 @@ void set_focus(CPU& c, FocusNavigator* mgr, FocusCursor* entry, FocusNode* targe
 
 // Whether the layout framework made this pane a ScissorPane (main+3a19720): it clips what is under it.
 bool is_scissor(const Pane* pane) {
-    auto* list = static_cast<const nn::ui2d::ResExtUserDataList*>(pane->ext_user_data);
+    auto* list = as<const nn::ui2d::ResExtUserDataList>(nx::guest_address(pane->ext_user_data));
     if (!list) return false;
 
     auto* entries = reinterpret_cast<const nn::ui2d::ResExtUserData*>(list + 1);
@@ -165,12 +167,12 @@ bool is_scissor(const Pane* pane) {
 // (main+3a30834): the phone keeps its next page's icons enabled, beside the screen. False if there is none.
 bool visible_rect(const FocusNode* t, float (&centre)[2], float (&size)[2]) {
     const Pane* pane = nullptr;
-    if (auto* accessor = static_cast<const PaneAccessor*>(t->pane_accessor); accessor && accessor->target) {
+    if (auto* accessor = as<const PaneAccessor>(nx::guest_address(t->pane_accessor)); accessor && accessor->target) {
         uint32_t kind = *accessor->functions;
         if (kind >= 1 && kind <= 10) {
-            pane = static_cast<const Pane*>(accessor->target);
+            pane = as<const Pane>(nx::guest_address(accessor->target));
         } else if (kind == 11) {
-            for (auto* entry : static_cast<const PaneGroup*>(accessor->target)->panes.items<PaneGroup::Entry>(1))
+            for (auto* entry : as<const PaneGroup>(nx::guest_address(accessor->target))->panes.items<PaneGroup::Entry>(1))
                 pane = entry->pane;
         }
     }
@@ -338,17 +340,17 @@ constexpr uint64_t kCanvasCtrl = 0x4a00868, kCanvasCtrlDelegate = 0x4a00b30;
 
 MyDesignEditCanvasCtrl* canvas_of(const KeyHandler* h) {
     auto is = [](const uint64_t* vtable, uint64_t offset) { return uint64_t(vtable) == kModuleBase + offset; };
-    auto* button = static_cast<const sead::Delegate*>(h->event_delegates[0].object);
+    auto* button = as<const sead::Delegate>(nx::guest_address(h->event_delegates[0].object));
     if (!button || !is(button->vtable, kPageButton)) return nullptr;
 
-    auto* page = static_cast<const ViewPage*>(button->object);
+    auto* page = as<const ViewPage>(nx::guest_address(button->object));
     if (!page || !is(page->vtable, kMyDesignEditPage) || !page->delegates) return nullptr;
 
     for (int k = 0; k < page->delegates_per_event * page->event_count; k++) {
         const sead::Delegate& d = page->delegates[k];
         if (!is(d.vtable, kCanvasCtrlDelegate)) continue;
 
-        auto* ctrl = static_cast<MyDesignEditCanvasCtrl*>(d.object);
+        auto* ctrl = as<MyDesignEditCanvasCtrl>(nx::guest_address(d.object));
         if (ctrl && is(ctrl->vtable, kCanvasCtrl)) return ctrl;
     }
 
@@ -380,7 +382,7 @@ void canvas_input(CPU& c, const KeyHandler* h, uint64_t f) {
 
     CanvasCursor& pen = *ctrl->cursor;
     const DesignEdit& edit = *ctrl->edit;
-    auto* tool = static_cast<DesignTool*>(edit.tools[edit.tool < 19 ? edit.tool : 0]);
+    auto* tool = as<DesignTool>(nx::guest_address(edit.tools[edit.tool < 19 ? edit.tool : 0]));
     const bool known = pen.rect[0] != 0 && pen.rect[1] != 0 && pen.rect[2] != 0 && pen.rect[3] != 0 && pen.zoom > 0;
     if (!known || !tool || !(guest(c, tool->vtable[12], uint64_t(tool)) & 1)) {
         g_press = Press::None;
@@ -419,7 +421,7 @@ void button_input(CPU& c) {
 
     canvas_input(c, h, g_frame.load());
 
-    auto* owner = static_cast<const uint64_t*>(h->event_delegates[0].object);  // its vtable first
+    auto* owner = as<const uint64_t>(nx::guest_address(h->event_delegates[0].object));  // its vtable first
     if (tracing() && owner && *owner) {  // which classes own the buttons that are on (porting the turner)
         static std::atomic<uint64_t> seen[32];
         uint64_t vt = *owner;
