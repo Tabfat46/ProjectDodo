@@ -26,6 +26,23 @@ try {
         throw new Error("Browser did not enable cross-origin isolation and SharedArrayBuffer: " + JSON.stringify(environment));
     }
 
+    const dynamicModuleStatus = await page.evaluate(async () => {
+        const { default: CreateModuleSmoke } = await import("./module-smoke.mjs");
+        const module = await CreateModuleSmoke({ noInitialRun: true, print: () => {}, printErr: console.error });
+        const sideModule = new Uint8Array(await (await fetch("./module-smoke.so")).arrayBuffer());
+        module.FS.writeFile("/module-smoke.so", sideModule);
+        module.callMain(["/module-smoke.so"]);
+        for (let attempt = 0; attempt < 100; attempt++) {
+            const state = module._module_smoke_status();
+            if (state !== 0) return state;
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        return 0;
+    });
+    if (dynamicModuleStatus !== 1) {
+        throw new Error("Emscripten side-module loading failed; status=" + dynamicModuleStatus);
+    }
+
     const runtimeResult = await page.evaluate(async () => {
         const { default: CreateProjectDodo } = await import("./acnh-web.mjs");
         const runtime = await CreateProjectDodo({
@@ -70,7 +87,7 @@ try {
     }
 
     if (pageErrors.length) throw new Error("Browser page errors: " + pageErrors.join("; "));
-    console.log("Browser WebAssembly startup passed:", JSON.stringify({ environment, runtimeResult, webgpuResult }));
+    console.log("Browser WebAssembly startup and dynamic side-module loading passed:", JSON.stringify({ environment, dynamicModuleStatus, runtimeResult, webgpuResult }));
 } finally {
     await browser.close();
 }
