@@ -529,6 +529,10 @@ foreach(mod ${NX_MODULES})
     elseif(EMSCRIPTEN)
         # Browser: the guest ISA is AArch64 but the host is wasm32; do not inherit desktop CPU flags.
         target_compile_options(game_${mod} PRIVATE -O2 -fvisibility=hidden -ffp-contract=off -pthread -msimd128)
+        if(EXISTS "${NX_GEN_DIR}/${mod}/table.cpp")
+            set_source_files_properties("${NX_GEN_DIR}/${mod}/table.cpp" TARGET_DIRECTORY game_${mod}
+                                        PROPERTIES COMPILE_OPTIONS -fvisibility=default)
+        endif()
     elseif(APPLE)
         target_compile_options(game_${mod} PRIVATE -O2 -fvisibility=hidden)
         if(NX_GAME_FROM_FOLDER)  # the module's table is what the player looks up in lib<game>_game.dylib
