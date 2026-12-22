@@ -71,7 +71,7 @@ struct GuestPtr {
     }
     operator T*() const { return get(); }
     template <typename U>
-        requires(std::is_void_v<std::remove_cv_t<T>> && std::is_convertible_v<T*, U*>)
+        requires(std::is_void_v<std::remove_cv_t<T>>)
     explicit operator U*() const { return static_cast<U*>(get()); }
     T* operator->() const { return get(); }
     explicit operator uint64_t() const { return address; }
