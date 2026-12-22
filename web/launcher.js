@@ -31,7 +31,8 @@ function checkBrowser() {
 }
 
 function relativeFilePath(file, rootName) {
-    const raw = file.webkitRelativePath || file.name;
+    const raw = file.webkitRelativePath;
+    if (!raw) throw new Error("The browser did not provide directory-relative file paths.");
     const parts = raw.split("/");
     if (parts[0] !== rootName) throw new Error("The selected files do not belong to one folder.");
     return parts.slice(1).join("/");
@@ -53,7 +54,10 @@ function syncFilesystem(FS, populate) {
 
 async function importPreparedFolder(runtime, selectedFiles) {
     const FS = runtime.FS;
-    const rootName = selectedFiles[0].webkitRelativePath.split("/")[0];
+    const firstPath = selectedFiles[0].webkitRelativePath;
+    if (!firstPath || !firstPath.includes("/"))
+        throw new Error("Use the folder picker to select the private/acnh directory, not individual files.");
+    const rootName = firstPath.split("/")[0];
     const entries = selectedFiles
         .map(file => ({ file, path: relativeFilePath(file, rootName) }))
         .filter(entry => includePreparedFile(entry.path));

@@ -8,7 +8,7 @@ Run these commands from the repository root, with the Emscripten SDK activated:
 
 ```sh
 git clone --depth 1 --branch v1.4.357 https://github.com/KhronosGroup/Vulkan-Headers.git /tmp/Vulkan-Headers
-npm ci --prefix web/kwvk
+npm install --prefix web/kwvk
 npm run --prefix web/kwvk build
 rustup target add wasm32-unknown-unknown
 cargo build --release --manifest-path web/kwvk/shader/Cargo.toml --target wasm32-unknown-unknown

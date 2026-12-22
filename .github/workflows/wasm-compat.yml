@@ -118,6 +118,7 @@ jobs:
           cmake --build /tmp/acnh-web-build --target acnh_web_bundle --parallel 2 -- -k 0
       - name: Verify staged browser bundle
         run: |
+          python3 -m py_compile web/serve.py tests/web_bundle_test.py
           node --check /tmp/acnh-web-build/web-dist/launcher.js
           python3 tests/web_bundle_test.py /tmp/acnh-web-build/web-dist
       - name: Upload browser build
