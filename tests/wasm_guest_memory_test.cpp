@@ -25,6 +25,11 @@ int main() {
     uint64_t round_trip = 0;
     assert(memory.read(high, &round_trip, sizeof(round_trip)));
     assert(round_trip == value);
+    auto* high_pointer = static_cast<uint8_t*>(memory.pointer(high, sizeof(value)));
+    assert(high_pointer);
+    assert(memory.address(high_pointer) == high);
+    assert(memory.address(high_pointer + 3) == high + 3);
+    assert(memory.address(nullptr) == 0);
 
     // A single transfer straddles two guest pages.
     assert(memory.commit(base, 2 * page));
@@ -73,6 +78,9 @@ int main() {
     uint32_t guest_round_trip = 0;
     assert(nx::wasm::read_guest_memory(singleton_base + page + 12, &guest_round_trip, sizeof(guest_round_trip)));
     assert(guest_round_trip == guest_value);
+    assert(nx::wasm::guest_memory_address(
+               nx::wasm::guest_memory_pointer(singleton_base + page + 12, sizeof(guest_value))) ==
+           singleton_base + page + 12);
     assert(!nx::wasm::read_guest_memory(singleton_base, &guest_round_trip, sizeof(guest_round_trip)));
     nx::wasm::decommit_guest_memory(singleton_base + page, page);
     assert(!nx::wasm::read_guest_memory(singleton_base + page + 12, &guest_round_trip, sizeof(guest_round_trip)));
