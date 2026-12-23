@@ -6,6 +6,7 @@
 
 namespace {
 volatile int status = 0;
+char error_message[1024] = {};
 
 void on_module_loaded(void*, void* handle) {
     if (!handle) {
@@ -25,13 +26,17 @@ void on_module_loaded(void*, void* handle) {
 
 void on_module_error(void*) {
     const char* message = dlerror();
-    std::printf("game side-module load failed: %s\n", message ? message : "unknown error");
+    std::snprintf(error_message, sizeof(error_message), "%s", message ? message : "unknown error");
     status = -4;
 }
 }  // namespace
 
 extern "C" int module_smoke_status() {
     return status;
+}
+
+extern "C" const char* module_smoke_error() {
+    return error_message;
 }
 
 int main(int argc, char** argv) {
