@@ -80,7 +80,7 @@ function makeStoredZip(files) {
     let offset = 0;
     const stamp = zipDosDateTime();
     for (const file of files) {
-        const name = encoder.encode(ACNH_TITLE_ID + "/" + file.path);
+        const name = encoder.encode(file.path);
         const data = file.bytes;
         if (name.length > 65535 || data.length > 0xFFFFFFFF || offset > 0xFFFFFFFF)
             throw new Error("The save is too large for a standard ZIP archive.");
