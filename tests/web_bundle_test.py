@@ -31,6 +31,9 @@ if "Cross-Origin-Embedder-Policy: require-corp" not in headers:
     raise SystemExit("missing COEP header")
 if "game/web-wasm32/libacnh_game.so" not in launcher:
     raise SystemExit("launcher does not validate the browser side module")
+cmake = (Path(__file__).resolve().parents[1] / "CMakeLists.txt").read_text()
+if 'OUTPUT_NAME "${NX_GAME}_game"' not in cmake:
+    raise SystemExit("CMake browser side-module filename does not match the runtime loader")
 if "mountProjectDodoIDBFS" not in launcher:
     raise SystemExit("launcher does not mount persistent save storage")
 if "mountProjectDodoIDBFS" not in (root / "acnh-web.mjs").read_text():
