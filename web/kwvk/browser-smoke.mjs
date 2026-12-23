@@ -76,16 +76,19 @@ try {
         return { wasmBytes: runtime.HEAPU8?.byteLength ?? 0, restored };
     });
 
-    let webgpuResult = "unavailable";
-    if (environment.webgpu) {
-        webgpuResult = await page.evaluate(async () => {
-            const adapter = await navigator.gpu.requestAdapter();
-            if (!adapter) return "no-adapter";
-            const { createVkWebGpu } = await import("./kwvk.js");
-            const host = await createVkWebGpu(document.querySelector("#screen"), undefined, () => {});
-            host.dispose();
-            return "renderer-ready";
-        });
+    if (!environment.webgpu) {
+        throw new Error("Chromium did not expose navigator.gpu; the browser runtime requires WebGPU.");
+    }
+    const webgpuResult = await page.evaluate(async () => {
+        const adapter = await navigator.gpu.requestAdapter();
+        if (!adapter) throw new Error("WebGPU is exposed but Chromium returned no adapter.");
+        const { createVkWebGpu } = await import("./kwvk.js");
+        const host = await createVkWebGpu(document.querySelector("#screen"), undefined, () => {});
+        host.dispose();
+        return "renderer-ready";
+    });
+    if (webgpuResult !== "renderer-ready") {
+        throw new Error("The WebGPU Vulkan host renderer did not initialize: " + webgpuResult);
     }
 
     if (pageErrors.length) throw new Error("Browser page errors: " + pageErrors.join("; "));
