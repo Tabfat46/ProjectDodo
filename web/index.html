@@ -28,7 +28,13 @@
     <p><strong>1. Select your prepared <code>private/acnh</code> folder.</strong></p>
     <input id="game-folder" type="file" webkitdirectory directory multiple>
     <p class="muted">The folder must contain analysis/main.bin, analysis/sdk.bin, extract/romfs, and game/web-wasm32/libacnh_game.so. Build that WebAssembly side module from your generated game sources first.</p>
+    <p><strong>Optional: import an existing Animal Crossing save</strong></p>
+    <input id="save-import" type="file" accept=".zip,application/zip">
+    <p class="muted">Choose an Eden/Yuzu-compatible save ZIP before launching. The current browser save is kept as a backup rather than deleted.</p>
     <p><button id="launch" disabled>Load game and launch</button></p>
+    <p><strong>Export this browser save for Eden</strong></p>
+    <p><button id="save-export" disabled>Export save as Eden ZIP</button></p>
+    <p class="muted">Export after the game has finished saving. The ZIP contains the ACNH save folder under title ID 01006F8002326000.</p>
     <div id="status" role="status" aria-live="polite">Checking browser support…</div>
   </section>
   <canvas id="screen" width="1280" height="720" aria-label="ProjectDodo game display"></canvas>
