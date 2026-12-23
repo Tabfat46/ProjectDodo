@@ -7,7 +7,7 @@
 namespace {
 volatile int status = 0;
 
-void on_module_loaded(void* user_data, void* handle) {
+void on_module_loaded(void*, void* handle) {
     if (!handle) {
         status = -1;
         return;
