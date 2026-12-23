@@ -25,7 +25,7 @@ void on_module_loaded(void*, void* handle) {
 
 void on_module_error(void*) {
     const char* message = dlerror();
-    std::printf("game side-module load failed: %s\\n", message ? message : "unknown error");
+    std::printf("game side-module load failed: %s\n", message ? message : "unknown error");
     status = -4;
 }
 }  // namespace
