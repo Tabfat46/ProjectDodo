@@ -34,6 +34,21 @@ Open http://127.0.0.1:8000 in a WebGPU-capable Chromium browser. Do not open `in
 
 Select the `private/acnh` directory in the page. The RomFS may be the prepared `romfs.pak` or an in-place `romfs/` or `extract/romfs/` tree. The launcher imports the analysis files, RomFS, user files, and the browser side module; generated C++ sources and native desktop game libraries are skipped. Save files under `user/` are synchronized to IndexedDB when available. Game data is imported into browser memory on each page load, so the first import can take time and needs substantial free RAM.
 
+## Save transfer with Eden on Windows
+
+The launcher can import an Eden/Yuzu-style ZIP before starting the game, and export the current browser save as a ZIP. Import validates the ACNH save files and keeps the previous browser save under `user/replaced/` instead of deleting it. The exported ZIP puts the save files at the archive root, which is the layout expected by Eden's per-game save importer.
+
+To move a ProjectDodo save into Eden manually:
+
+1. Export the save ZIP from ProjectDodo after the game has finished saving.
+2. In Eden, start Animal Crossing once so its save folder is created.
+3. Right-click Animal Crossing in Eden and choose **Open Save Data Location**.
+4. Extract the ZIP and copy its contents into that folder, replacing the files there only after backing up the existing Eden save.
+
+To move an Eden save back, use Eden's per-game save export (or ZIP the contents of its Save Data Location), select that ZIP in ProjectDodo's save-import field, and then launch. The browser import also accepts a single enclosing folder and an optional ACNH title-ID folder in the ZIP.
+
+The browser transfer code is tested with a generated ZIP round-trip, but it has not yet been verified against a live Eden installation or an actual ACNH save. Keep backups on both sides until you've opened the transferred island successfully.
+
 ## Browser requirements and limitations
 
 - WebGPU and shared-memory WebAssembly must be available; a browser without WebGPU cannot render the game.
