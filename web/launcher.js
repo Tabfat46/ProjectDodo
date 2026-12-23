@@ -146,7 +146,7 @@ async function readZip(file) {
         if (name.endsWith("/")) continue;
         let path = name;
         if (path.startsWith(ACNH_TITLE_ID + "/")) path = path.slice(ACNH_TITLE_ID.length + 1);
-        if (!path || path.startsWith("/") || path.includes("\\") || path.includes(":") || /[\\x00-\\x1F]/.test(path) ||
+        if (!path || path.startsWith("/") || path.includes("\\") || path.includes(":") || /[\x00-\x1F]/.test(path) ||
             path.split("/").some(part => !part || part === "." || part === ".."))
             throw new Error("The ZIP contains an unsafe file path.");
         if (plainSize > 256 * 1024 * 1024 || (total += plainSize) > 512 * 1024 * 1024)
