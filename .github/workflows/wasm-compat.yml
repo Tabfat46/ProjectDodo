@@ -150,7 +150,7 @@ jobs:
         run: |
           npm install --prefix web/kwvk --no-save playwright
           web/kwvk/node_modules/.bin/playwright install --with-deps chromium
-          em++ -std=c++20 -O2 -fPIC -sMAIN_MODULE=1 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=512MB -sEXPORTED_RUNTIME_METHODS=FS,callMain -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_module_smoke_status -o /tmp/acnh-web-build/web-dist/module-smoke.mjs tests/web_side_module_main.cpp
+          em++ -std=c++20 -O2 -fPIC -sMAIN_MODULE=1 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,worker -sFORCE_FILESYSTEM=1 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=512MB -sEXPORTED_RUNTIME_METHODS=FS,callMain -sEXPORTED_FUNCTIONS=_main,_malloc,_free,_module_smoke_status,_module_smoke_error -o /tmp/acnh-web-build/web-dist/module-smoke.mjs tests/web_side_module_main.cpp
           python3 web/serve.py --directory /tmp/acnh-web-build/web-dist --host 127.0.0.1 --port 8000 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
