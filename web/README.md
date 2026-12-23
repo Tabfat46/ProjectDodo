@@ -32,7 +32,7 @@ python3 web/serve.py --directory build-web/web-dist
 
 Open http://127.0.0.1:8000 in a WebGPU-capable Chromium browser. Do not open `index.html` with `file://`: pthreads require the response headers in `_headers`. Cloudflare Pages supports this `_headers` file; deploy the contents of `build-web/web-dist`. The staged folder also contains `serve.py`, so an extracted CI ZIP can be run with `python3 serve.py --directory .`.
 
-Select the `private/acnh` directory in the page. The launcher imports the analysis files, RomFS, user files, and the browser side module; generated C++ sources and native desktop game libraries are skipped. Save files under `user/` are synchronized to IndexedDB when available. Game data is imported into browser memory on each page load, so the first import can take time and needs substantial free RAM.
+Select the `private/acnh` directory in the page. The RomFS may be the prepared `romfs.pak` or an in-place `romfs/` or `extract/romfs/` tree. The launcher imports the analysis files, RomFS, user files, and the browser side module; generated C++ sources and native desktop game libraries are skipped. Save files under `user/` are synchronized to IndexedDB when available. Game data is imported into browser memory on each page load, so the first import can take time and needs substantial free RAM.
 
 ## Browser requirements and limitations
 
