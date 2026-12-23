@@ -739,7 +739,14 @@ if(EMSCRIPTEN)
         target_compile_definitions(${NX_GAME}_game PRIVATE NX_GAME_ABI="web")
         target_compile_options(${NX_GAME}_game PRIVATE -O2 -fvisibility=hidden -fexceptions -pthread -msimd128)
         target_link_libraries(${NX_GAME}_game PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${NX_GAME_LIBS}>")
-        target_link_options(${NX_GAME}_game PRIVATE -pthread -fexceptions -sSIDE_MODULE=2 -sWASM_BIGINT=1)
+        # SIDE_MODULE=2 does not export default-visibility symbols automatically. The runtime resolves these
+        # entry points with dlsym after emscripten_dlopen, so explicitly retain the ABI and module-table symbols.
+        set(NX_WEB_GAME_EXPORTS -Wl,--export=nx_game_abi -Wl,--export=nx_game_longjmp)
+        foreach(mod ${NX_MODULES})
+            list(APPEND NX_WEB_GAME_EXPORTS "-Wl,--export=nx_module_${mod}")
+        endforeach()
+        target_link_options(${NX_GAME}_game PRIVATE -pthread -fexceptions -sSIDE_MODULE=2 -sWASM_BIGINT=1
+            ${NX_WEB_GAME_EXPORTS})
         set_target_properties(${NX_GAME}_game PROPERTIES PREFIX "lib" OUTPUT_NAME "${NX_GAME}"
             SUFFIX ".so" LIBRARY_OUTPUT_DIRECTORY "${NX_GAME_DATA_DIR}/game/web-wasm32")
     endif()
