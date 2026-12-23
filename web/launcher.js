@@ -128,7 +128,7 @@ async function readZip(file) {
     const count = view.getUint16(end + 10, true);
     const centralSize = view.getUint32(end + 12, true);
     const centralOffset = view.getUint32(end + 16, true);
-    if (centralOffset + centralSize > bytes.length) throw new Error("The ZIP directory is damaged.");
+    if (centralOffset + centralSize > end) throw new Error("The ZIP directory is damaged.");
     const decoder = new TextDecoder("utf-8", { fatal: true });
     const files = [];
     let p = centralOffset, total = 0;
@@ -146,7 +146,7 @@ async function readZip(file) {
         if (name.endsWith("/")) continue;
         let path = name;
         if (path.startsWith(ACNH_TITLE_ID + "/")) path = path.slice(ACNH_TITLE_ID.length + 1);
-        if (!path || path.startsWith("/") || path.includes("\\") || path.includes(":") ||
+        if (!path || path.startsWith("/") || path.includes("\\") || path.includes(":") || /[\\x00-\\x1F]/.test(path) ||
             path.split("/").some(part => !part || part === "." || part === ".."))
             throw new Error("The ZIP contains an unsafe file path.");
         if (plainSize > 256 * 1024 * 1024 || (total += plainSize) > 512 * 1024 * 1024)
