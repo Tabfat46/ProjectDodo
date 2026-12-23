@@ -2,26 +2,30 @@
 #include <dlfcn.h>
 
 #include <cstdio>
+#include <cstring>
 
 namespace {
 volatile int status = 0;
 
-void on_module_loaded(void*, void* handle) {
+void on_module_loaded(void* user_data, void* handle) {
     if (!handle) {
         status = -1;
         return;
     }
-    auto function = reinterpret_cast<int (*)()>(dlsym(handle, "projectdodo_side_module_smoke"));
-    if (!function) {
+    auto abi = reinterpret_cast<const char* (*)()>(dlsym(handle, "nx_game_abi"));
+    auto longjmp_fn = dlsym(handle, "nx_game_longjmp");
+    auto main_table = static_cast<int*>(dlsym(handle, "nx_module_main"));
+    auto sdk_table = static_cast<int*>(dlsym(handle, "nx_module_sdk"));
+    if (!abi || !longjmp_fn || !main_table || !sdk_table) {
         status = -2;
         return;
     }
-    status = function() == 0xD0D0 ? 1 : -3;
+    status = std::strcmp(abi(), "web") == 0 && *main_table == 0x4D41494E && *sdk_table == 0x53444B ? 1 : -3;
 }
 
 void on_module_error(void*) {
     const char* message = dlerror();
-    std::printf("side-module load failed: %s\n", message ? message : "unknown error");
+    std::printf("game side-module load failed: %s\\n", message ? message : "unknown error");
     status = -4;
 }
 }  // namespace
