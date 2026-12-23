@@ -747,7 +747,7 @@ if(EMSCRIPTEN)
         endforeach()
         target_link_options(${NX_GAME}_game PRIVATE -pthread -fexceptions -sSIDE_MODULE=2 -sWASM_BIGINT=1
             ${NX_WEB_GAME_EXPORTS})
-        set_target_properties(${NX_GAME}_game PROPERTIES PREFIX "lib" OUTPUT_NAME "${NX_GAME}"
+        set_target_properties(${NX_GAME}_game PROPERTIES PREFIX "lib" OUTPUT_NAME "${NX_GAME}_game"
             SUFFIX ".so" LIBRARY_OUTPUT_DIRECTORY "${NX_GAME_DATA_DIR}/game/web-wasm32")
     endif()
 elseif(ANDROID)
