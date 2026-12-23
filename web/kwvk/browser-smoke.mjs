@@ -28,7 +28,7 @@ try {
     }
 
     const sideModuleBase64 = (await readFile(process.env.PROJECTDODO_SIDE_MODULE_PATH || "/tmp/module-smoke.so")).toString("base64");
-    const dynamicModuleStatus = await page.evaluate(async sideModuleBase64 => {
+    const dynamicModuleResult = await page.evaluate(async sideModuleBase64 => {
         const { default: CreateModuleSmoke } = await import("./module-smoke.mjs");
         const module = await CreateModuleSmoke({ noInitialRun: true, print: () => {}, printErr: console.error });
         const sideModule = Uint8Array.from(atob(sideModuleBase64), character => character.charCodeAt(0));
@@ -36,13 +36,21 @@ try {
         module.callMain(["/module-smoke.so"]);
         for (let attempt = 0; attempt < 100; attempt++) {
             const state = module._module_smoke_status();
-            if (state !== 0) return state;
+            if (state !== 0) {
+                const pointer = module._module_smoke_error();
+                const bytes = [];
+                if (pointer) {
+                    for (let offset = pointer; module.HEAPU8[offset] !== 0; offset++) bytes.push(module.HEAPU8[offset]);
+                }
+                return { status: state, error: new TextDecoder().decode(new Uint8Array(bytes)) };
+            }
             await new Promise(resolve => setTimeout(resolve, 50));
         }
-        return 0;
+        return { status: 0, error: "timed out waiting for emscripten_dlopen callback" };
     }, sideModuleBase64);
-    if (dynamicModuleStatus !== 1) {
-        throw new Error("Emscripten side-module loading failed; status=" + dynamicModuleStatus);
+    if (dynamicModuleResult.status !== 1) {
+        throw new Error("Emscripten side-module loading failed; status=" + dynamicModuleResult.status +
+            "; dlerror=" + dynamicModuleResult.error);
     }
 
     const runtimeResult = await page.evaluate(async () => {
@@ -92,7 +100,7 @@ try {
     }
 
     if (pageErrors.length) throw new Error("Browser page errors: " + pageErrors.join("; "));
-    console.log("Browser WebAssembly startup and dynamic side-module loading passed:", JSON.stringify({ environment, dynamicModuleStatus, runtimeResult, webgpuResult }));
+    console.log("Browser WebAssembly startup and dynamic side-module loading passed:", JSON.stringify({ environment, dynamicModuleStatus: dynamicModuleResult.status, runtimeResult, webgpuResult }));
 } finally {
     await browser.close();
 }
