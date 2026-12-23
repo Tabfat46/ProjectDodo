@@ -117,6 +117,7 @@ function makeStoredZip(files) {
 
 async function readZip(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (bytes.length < 22) throw new Error("That file is too small to be a valid ZIP archive.");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const min = Math.max(0, bytes.length - 65557);
     let end = -1;
@@ -143,9 +144,10 @@ async function readZip(file) {
         const name = decoder.decode(bytes.subarray(p + 46, p + 46 + nameLen));
         p += 46 + nameLen + extraLen + commentLen;
         if (name.endsWith("/")) continue;
-        let path = name.replace(/^\/+/, "");
+        let path = name;
         if (path.startsWith(ACNH_TITLE_ID + "/")) path = path.slice(ACNH_TITLE_ID.length + 1);
-        if (!path || path.split("/").some(part => !part || part === "." || part === "..") || path.includes("\\"))
+        if (!path || path.startsWith("/") || path.includes("\\") || path.includes(":") ||
+            path.split("/").some(part => !part || part === "." || part === ".."))
             throw new Error("The ZIP contains an unsafe file path.");
         if (plainSize > 256 * 1024 * 1024 || (total += plainSize) > 512 * 1024 * 1024)
             throw new Error("The save archive is unexpectedly large.");
@@ -165,6 +167,13 @@ async function readZip(file) {
         if (plain.length !== plainSize || crc32(plain) !== crc)
             throw new Error("A save file failed its ZIP integrity check.");
         files.push({ path, bytes: plain });
+    }
+    if (!files.some(file => file.path === "main.dat")) {
+        const roots = new Set(files.map(file => file.path.split("/")[0]));
+        if (roots.size === 1 && files.every(file => file.path.includes("/"))) {
+            const wrapper = [...roots][0] + "/";
+            for (const file of files) file.path = file.path.slice(wrapper.length);
+        }
     }
     const paths = new Set(files.map(file => file.path));
     for (const required of ["main.dat", "mainHeader.dat", "Villager0/personal.dat"])
@@ -236,6 +245,7 @@ async function importSave(runtime, file) {
 
 saveExportButton.addEventListener("click", async () => {
     if (!activeRuntime) return;
+    if (!window.confirm("Make sure Animal Crossing has finished saving before exporting. Continue?")) return;
     saveExportButton.disabled = true;
     try {
         status("Preparing save export…");
