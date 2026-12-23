@@ -66,8 +66,10 @@ async function importPreparedFolder(runtime, selectedFiles) {
     for (const required of ["analysis/main.bin", "analysis/sdk.bin", "game/web-wasm32/libacnh_game.so"]) {
         if (!paths.has(required)) throw new Error("Missing " + required + ". Select the prepared private/acnh folder and build its Emscripten game module.");
     }
-    if (![...paths].some(path => path.startsWith("extract/romfs/")))
-        throw new Error("The selected folder has no extract/romfs files.");
+    const hasRomfs = paths.has("romfs.pak") ||
+        [...paths].some(path => path.startsWith("romfs/") || path.startsWith("extract/romfs/"));
+    if (!hasRomfs)
+        throw new Error("The selected folder has no romfs.pak, romfs/, or extract/romfs/ files.");
 
     FS.mkdirTree(DATA_ROOT);
     const userRoot = DATA_ROOT + "/user";
