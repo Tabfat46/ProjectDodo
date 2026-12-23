@@ -113,9 +113,32 @@ jobs:
             -I/tmp/Vulkan-Headers/include -Iruntime/include -Iruntime/src -Imodkit/include -c runtime/src/hle_movie.cpp -o /tmp/hle_movie.o
       - name: Configure and compile all browser runtime objects
         run: |
+          # Minimal generated module tables exercise the real CMake side-module target without committing game data.
+          mkdir -p /tmp/acnh-web-game-data/gen/main /tmp/acnh-web-game-data/gen/sdk
+          cat > /tmp/acnh-web-game-data/gen/main/table.cpp <<'EOF'
+          extern "C" {
+          __attribute__((visibility("default"))) int nx_module_main = 0x4D41494E;
+          }
+          EOF
+          cat > /tmp/acnh-web-game-data/gen/sdk/table.cpp <<'EOF'
+          extern "C" {
+          __attribute__((visibility("default"))) int nx_module_sdk = 0x53444B;
+          }
+          EOF
           emcmake cmake -S . -B /tmp/acnh-web-build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DNX_VULKAN_INCLUDE=/tmp/Vulkan-Headers/include -DNX_GAME_FROM_FOLDER=ON -DNX_LAUNCHER=OFF -DNX_TESTS=OFF
+            -DCMAKE_BUILD_TYPE=Release -DNX_VULKAN_INCLUDE=/tmp/Vulkan-Headers/include -DNX_GAME_FROM_FOLDER=ON \
+            -DNX_GAME_DATA_DIR=/tmp/acnh-web-game-data -DNX_LAUNCHER=OFF -DNX_TESTS=OFF
           cmake --build /tmp/acnh-web-build --target acnh_web_bundle --parallel 2 -- -k 0
+          test -s /tmp/acnh-web-game-data/game/web-wasm32/libacnh_game.so
+          "$EMSDK/upstream/bin/llvm-nm" --defined-only /tmp/acnh-web-game-data/game/web-wasm32/libacnh_game.so \
+            > /tmp/acnh-web-game-symbols.txt
+          for symbol in nx_game_abi nx_game_longjmp nx_module_main nx_module_sdk; do
+            grep -F "$symbol" /tmp/acnh-web-game-symbols.txt >/dev/null || {
+              echo "missing browser game-module symbol: $symbol"
+              cat /tmp/acnh-web-game-symbols.txt
+              exit 1
+            }
+          done
       - name: Verify staged browser bundle
         run: |
           python3 -m py_compile web/serve.py tests/web_bundle_test.py
