@@ -38,11 +38,7 @@ try {
             const state = module._module_smoke_status();
             if (state !== 0) {
                 const pointer = module._module_smoke_error();
-                const bytes = [];
-                if (pointer) {
-                    for (let offset = pointer; module.HEAPU8[offset] !== 0; offset++) bytes.push(module.HEAPU8[offset]);
-                }
-                return { status: state, error: new TextDecoder().decode(new Uint8Array(bytes)) };
+                return { status: state, error: pointer ? module.UTF8ToString(pointer) : "" };
             }
             await new Promise(resolve => setTimeout(resolve, 50));
         }
